@@ -1,0 +1,34 @@
+export const metadata = { title: "Fetch (Request/Response)" };
+
+# Fetch (`Request` / `Response`)
+
+For runtimes and frameworks that hand you a Web `Request` and take a `Response` back. The token is passed on every call, because on Cloudflare Workers the secret is only available inside a request (`env`).
+
+```js
+import { finish, handle, MemoryStore, start } from "caliper-timings/fetch";
+
+const store = new MemoryStore();
+
+export default {
+  async fetch(request, env, ctx) {
+    const options = { token: env.CALIPER_TOKEN, store };
+    const answered = await handle(request, options); // GET /__caliper/timings/:id; null for everything else
+    if (answered) return answered;
+
+    if (request.method === "POST" && new URL(request.url).pathname === "/api/generate") {
+      const run = await start(request, { ...options, defer: (p) => ctx.waitUntil(p) }); // null unless marked
+      run?.mark("modelCallSent");
+      const stream = await model.stream(/* … */);
+      const response = new Response(run ? run.watchFirstChunk(stream) : stream, { headers: { "content-type": "text/event-stream" } });
+      return run ? finish(run, response) : response;
+    }
+    return new Response("not found", { status: 404 });
+  },
+};
+```
+
+- **`handle(request, { token, store })`** answers `GET /__caliper/timings/:id` in SPEC.md's check order, with the same JSON bodies and `cache-control: no-store` as the Node adapter. For any other request it returns `null`. With no token (unset or empty) it returns `null` for every request, so your own 404 answers.
+- **`start(request, { token, store, defer })`** returns a `CaliperRun` only when the request carries a valid `x-caliper-run` and the right `x-caliper-token`. Otherwise it returns `null`, and the request runs unmarked. Marks are measured from this call. `defer` keeps a save alive after the response is returned (`ctx.waitUntil` on Workers); without it, the save still runs.
+- **`finish(run, response)`** notes the response's status and returns the same `Response`. A stream passed through `run.watchFirstChunk(stream)` is saved at its first chunk with bytes, with `firstChunk` marked then; any other reply is saved by `finish`, without `firstChunk`.
+- **Never throws.** `start()` returns `null` if anything inside it fails, `finish()` returns the response whatever happens, and a store failure on the endpoint answers 500.
+- On Workers, `MemoryStore` lives in one isolate only, so Caliper's read can miss the record. Use a shared store there.

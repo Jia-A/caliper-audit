@@ -1,0 +1,41 @@
+export const metadata = { title: "Install and token setup" };
+
+# Install and token setup
+
+Two steps, in two places. Step 2 is optional.
+
+## 1. On your machine: `caliper-ai`
+
+The machine you run Caliper from (your laptop, or CI). It's the CLI that marks a request and reads the timings back:
+
+```sh
+npm install -g caliper-ai
+npx playwright@1.64.1 install chromium
+```
+
+See the [caliper-ai docs](/docs/cli).
+
+## 2. In your server's project: `caliper-timings` (optional)
+
+Only if you want server timings. Install it in the project of the app Caliper measures, then wire it in as below:
+
+```sh
+npm install caliper-timings
+```
+
+Without it (or without `CALIPER_TOKEN` set on the server), Caliper still times everything it sees from the browser. Requires Node.js 20 or newer.
+
+## 3. Set a token, in two places
+
+Any non-empty string; it travels in an HTTP header, so letters and digits are safest. To make one:
+
+```sh
+openssl rand -hex 24
+```
+
+Put the **same** value in both places:
+
+- **The server's environment**, as `CALIPER_TOKEN` (Next.js: `.env.local`, then restart `next dev`). Without it the wrapper is off, and Caliper's pre-check says `feature off (404 …)`.
+- **The shell that runs `caliper audit`**: `export CALIPER_TOKEN=<the same value>`. Without it, `--server-timings` stops before any run and says so.
+
+A different value in the two places gets `token rejected (401 …)` from the pre-check.

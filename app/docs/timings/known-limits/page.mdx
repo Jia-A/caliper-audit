@@ -1,0 +1,15 @@
+export const metadata = { title: "Known limits" };
+
+# Known limits
+
+- **Prompt sizes: a role can still carry a little text.** `run.prompt()` keeps a role that is up to 32 lowercase letters or `_` as it is, so an app that puts text there (`ignoreallpreviousinstructions`) has it recorded and shown. Anything with a space, a capital, a digit or punctuation is recorded as `"?"`. Message content is never recorded.
+- **A part's `source` is the app's word, not checked.** The wrapper records what the app labelled; it can't tell whether the label is right.
+- **Saved once, at the first chunk.** Marks made after the first chunk of a streamed reply aren't in the record.
+- **`res.end(body)` doesn't mark `firstChunk`.** A reply sent only that way gets no `firstChunk` mark; only `res.write` is watched.
+- **One process only.** `MemoryStore` is for single-process servers. For several processes or serverless instances, use the Upstash store.
+- **The Upstash store hasn't run against Upstash itself in these tests,** only a fake that answers like its REST API. Caliper reads a record from a different process than the one that wrote it; Upstash's docs say a read can miss a recent write when a read replica answers it, so use a database without read replicas, or expect an occasional `404` for a record that was written.
+- **The Durable Object store hasn't run in the Workers runtime in these tests.** Its object, storage and alarm are fakes with the same methods.
+- **Two adapters, so far:** `node:http` and fetch (`Request`/`Response`). Express or Fastify can use the Node one through their raw `req`/`res`, but that hasn't been tested. The fetch adapter is tested with `Request`/`Response` objects built in Node, not yet inside the Workers runtime or a framework.
+- **No cross-origin test yet.** Cross-origin APIs need the CORS preflight to allow `x-caliper-run` and `x-caliper-token`.
+- **Node 20: one end-to-end run, no test suite.** The packed package was installed into a fresh project and the [example server](https://github.com/Jia-A/caliper/tree/main/examples/node-memory) ran on Node 20.18.3 with Caliper's 3 marked visits. `npm test` runs on Node 22 only.
+- **ES module only.** Use `import`. `require("caliper-timings/node")` works on Node 22.22 but fails on Node 20.18.3 with `ERR_REQUIRE_ESM`. The type declarations were checked from an ES module with TypeScript 5.0, 5.9 and 7.0.

@@ -1,0 +1,25 @@
+export const metadata = { title: "Privacy" };
+
+# Privacy
+
+<Callout type="note">
+
+It's off unless you set your own `CALIPER_TOKEN`, and requests Caliper didn't mark are never touched.
+
+</Callout>
+
+## What it records, and what it never records
+
+| Records | Never records |
+|---|---|
+| The ms of each mark you set, from when `start()` ran | The text of any message or prompt part |
+| The response status | Request or response bodies |
+| Each prompt message's role and size in UTF-8 bytes | A role that could be text: anything but a lowercase name is stored as `?` |
+| Each named part's name, size, whether its text was found in its message, and its source (`app`, `user`, `outside`) | A part name that could be text (stored as `?`), or a source other than `app`, `user`, `outside` (dropped, with a problem naming the part by number) |
+| Problems it hit (a bad mark name, an unreadable message), by number only | Anything for a request Caliper didn't mark |
+
+<Callout type="warning">
+
+**Prompt sizes: a role can still carry a little text.** `run.prompt()` keeps a role that is up to 32 lowercase letters or `_` as it is, so an app that puts text there (`ignoreallpreviousinstructions`) has it recorded and shown. Anything with a space, a capital, a digit or punctuation is recorded as `"?"`. Message content is never recorded.
+
+</Callout>

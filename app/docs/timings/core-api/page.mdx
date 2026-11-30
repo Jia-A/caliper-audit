@@ -1,0 +1,13 @@
+export const metadata = { title: "Core API" };
+
+# Core (`caliper-timings`)
+
+The core works in any runtime with Web Streams and `crypto.subtle`. It exports:
+
+- `CaliperRun`, with `mark`, `prompt`, `save`, and `watchFirstChunk(stream)` for frameworks that return a `ReadableStream`;
+- `MemoryStore` and the `TimingStore` interface;
+- `tokenMatches`, `isValidRunId`, `isValidMarkName`, `isValidRole`;
+- the header and path constants;
+- the `TimingRecord` and `PromptMessageSize` types.
+
+The adapters are `caliper-timings/node` and `caliper-timings/fetch`; `caliper-timings/workers` adds the Durable Object store, and `caliper-timings/upstash` the Upstash Redis store.

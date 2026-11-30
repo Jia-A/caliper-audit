@@ -1,0 +1,31 @@
+export const metadata = { title: "Cloudflare Workers" };
+
+# Cloudflare Workers (Durable Object store)
+
+`MemoryStore` doesn't work on Workers: each isolate has its own. `caliper-timings/workers` has a store that does, built on a Durable Object, and re-exports everything from `caliper-timings/fetch`.
+
+```js
+import { CaliperTimingsDO, DurableObjectStore, finish, handle, start } from "caliper-timings/workers";
+
+export { CaliperTimingsDO }; // the class wrangler binds
+
+export default {
+  async fetch(request, env, ctx) {
+    const options = { token: env.CALIPER_TOKEN, store: new DurableObjectStore(env.CALIPER_TIMINGS_DO) };
+    const answered = await handle(request, options);
+    if (answered) return answered;
+    // … your routes: start(request, { ...options, defer: (p) => ctx.waitUntil(p) }), then finish(run, response)
+  },
+};
+```
+
+```jsonc
+// wrangler.jsonc
+"durable_objects": { "bindings": [{ "name": "CALIPER_TIMINGS_DO", "class_name": "CaliperTimingsDO" }] },
+"migrations": [{ "tag": "v1", "new_classes": ["CaliperTimingsDO"] }]
+```
+
+- **One object per run id** (`idFromName(runId)`). It keeps the record as a JSON string under the key `"record"`, and an alarm deletes it 10 minutes after the last write. It answers `PUT` (204), `GET` (the record, or 404) and nothing else (405).
+- **A write or read the object refuses** rejects in the store. `CaliperRun.save()` logs it and the record is dropped; the endpoint answers 500. Neither reaches the app's request.
+- **No Cloudflare types needed.** The package declares the few methods it uses. Cloudflare's `DurableObjectNamespace`, `DurableObjectState` and `ExecutionContext` were checked to fit them, with TypeScript 5.9 and Wrangler's generated types.
+- Moved from Quill's backend, with the same class name and storage format, so an app that had Quill's version keeps its binding and migrations.
