@@ -2,6 +2,8 @@
 // the page, "Edit this page on GitHub", prev/next, and "On this page". Everything comes from
 // lib/docs-nav.js and the page's own headings; only the drawer and the TOC highlight run in the browser.
 import { DOCS_REPO, docsSourcePath, findDocsPage } from "../../../lib/docs-nav.js";
+import Sidebar from "./sidebar.js";
+import SidebarDrawer from "./sidebar-drawer.js";
 
 export default function DocsPage({ href, children }) {
   const found = findDocsPage(href);
@@ -10,7 +12,9 @@ export default function DocsPage({ href, children }) {
 
   return (
     <div className="docs-grid">
-      <div className="docs-side" />
+      <SidebarDrawer current={page.title}>
+        <Sidebar current={href} />
+      </SidebarDrawer>
 
       <main id="content" className="docs-main" tabIndex={-1}>
         <nav aria-label="Breadcrumb" className="crumbs">
