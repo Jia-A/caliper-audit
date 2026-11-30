@@ -6,6 +6,7 @@ export default function SiteFooter() {
     <footer className="foot">
       <div className="wrap">
         <span className="brand">Caliper</span>
+        <a href="/docs">Docs</a>
         <a href={GITHUB}>GitHub</a>
         <a href="https://www.npmjs.com/package/caliper-ai">npm caliper-ai</a>
         <a href="https://www.npmjs.com/package/caliper-timings">npm caliper-timings</a>

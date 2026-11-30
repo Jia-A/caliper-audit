@@ -1,4 +1,4 @@
-// The top bar on every page: brand, Demo, Report, GitHub and the theme toggle.
+// The top bar on every page: brand, Demo, Report, Docs, GitHub and the theme toggle.
 import ThemeToggle from "./theme-toggle.js";
 
 export default function SiteHeader({ current }) {
@@ -12,6 +12,7 @@ export default function SiteHeader({ current }) {
         <nav>
           {link("/demo", "Demo", "demo")}
           {link("/report", "Report", "report")}
+          {link("/docs", "Docs", "docs")}
           {link("https://github.com/Jia-A/caliper", "GitHub")}
           <ThemeToggle />
         </nav>
