@@ -2,7 +2,7 @@
 // site's copy button. The only browser code here is the button.
 import CopyButton from "../../copy-button.js";
 
-const LABELS = { sh: "Terminal", js: "JavaScript", jsonc: "JSONC", mermaid: "Mermaid" };
+const LABELS = { sh: "Terminal", js: "JavaScript", jsonc: "JSONC" };
 
 export default function CodeBlock({ lang, code, children }) {
   return (
