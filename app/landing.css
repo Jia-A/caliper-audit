@@ -221,12 +221,8 @@ html.locked { overflow: hidden; }
 .lp .next-note a { font-weight: 650; text-decoration: none; }
 .lp .next-note a:hover { text-decoration: underline; }
 
-/* final call to action, footer */
+/* final call to action (the footer is in site.css) */
 .lp .cta { text-align: center; }
-.lp .foot { border-top: 1px solid var(--border); padding: 28px 0 44px; font-size: 14px; color: var(--muted); }
-.lp .foot .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
-.lp .foot a { color: var(--text); }
-.lp .foot .fine { flex-basis: 100%; font-size: 12px; }
 
 /* tablets and phones */
 @media (max-width: 1099.98px) { .lp .cards { grid-template-columns: repeat(2, 1fr); } }

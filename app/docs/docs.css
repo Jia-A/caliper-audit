@@ -1,0 +1,175 @@
+/* /docs. Colours only from theme.css; fonts are the site's system and monospace stacks; widths,
+   radii and type sizes follow the landing page and /report (1120px wide, 16px gutters). */
+.docs { --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --top: 56px; line-height: 1.6; }
+.docs *, .docs *::before, .docs *::after { box-sizing: border-box; }
+
+.skip { position: absolute; left: 16px; top: -48px; z-index: 40; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 650; text-decoration: none; }
+.skip:focus { top: 8px; }
+
+/* three columns: sidebar · page · on this page */
+.docs-grid { max-width: 1120px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: 220px minmax(0, 1fr) 200px; gap: 40px; align-items: start; }
+.docs-main { min-width: 0; padding: 40px 0 72px; }
+.docs-main:focus { outline: none; }
+
+/* sidebar */
+.docs-side { position: sticky; top: var(--top); max-height: calc(100vh - var(--top)); overflow-y: auto; padding: 32px 4px 40px 0; overscroll-behavior: contain; }
+.docs-menu, .docs-close, .docs-scrim { display: none; }
+.docs-version { margin: 0 0 20px; display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.docs-nav-section + .docs-nav-section { margin-top: 22px; }
+.docs-nav-title { margin: 0 0 6px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+.docs-nav ul, .toc ul { list-style: none; margin: 0; padding: 0; }
+.docs-nav a { display: block; padding: 5px 10px; margin-left: -10px; border-radius: 8px; font-size: 14.5px; line-height: 1.4; color: var(--muted); text-decoration: none; }
+.docs-nav a:hover { color: var(--text); background: var(--surface); }
+.docs-nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); font-weight: 650; }
+
+/* on this page */
+.docs-toc { position: sticky; top: var(--top); max-height: calc(100vh - var(--top)); overflow-y: auto; padding: 40px 0; }
+.toc-title { margin: 0 0 10px; font-size: 13px; font-weight: 650; color: var(--text); }
+.toc li a { display: block; padding: 4px 0 4px 12px; border-left: 2px solid var(--border); font-size: 13.5px; line-height: 1.4; color: var(--muted); text-decoration: none; }
+.toc li.sub a { padding-left: 24px; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current="location"] { color: var(--link); border-left-color: var(--accent); }
+
+/* breadcrumbs, edit link, prev / next */
+.crumbs ol { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; color: var(--muted); }
+.crumbs li + li::before { content: "/"; margin-right: 8px; color: var(--border); }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs a:hover { color: var(--text); text-decoration: underline; }
+.crumbs [aria-current] { color: var(--text); }
+.docs-edit { margin: 48px 0 0; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; }
+.docs-edit a { color: var(--muted); }
+.docs-edit a:hover { color: var(--link); }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.pager a { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-weight: 650; text-decoration: none; }
+.pager a span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.pager a:hover { border-color: var(--accent); }
+.pager .next { grid-column: 2; text-align: right; }
+
+/* the page itself */
+.docs-body { font-size: 16px; }
+.docs-body > :first-child { margin-top: 0; }
+.docs-body h1 { margin: 0 0 16px; font-size: clamp(28px, 4vw, 40px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 750; }
+.docs-body h2 { margin: 48px 0 14px; padding-top: 8px; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; font-weight: 700; }
+.docs-body h3 { margin: 32px 0 10px; font-size: 19px; line-height: 1.3; font-weight: 650; }
+.docs-body h4 { margin: 24px 0 8px; font-size: 16px; font-weight: 650; }
+.docs-body :is(h2, h3, h4) { scroll-margin-top: calc(var(--top) + 16px); }
+.docs-body p, .docs-body ul, .docs-body ol { margin: 0 0 16px; }
+.docs-body ul, .docs-body ol { padding-left: 22px; }
+.docs-body li { margin: 6px 0; }
+.docs-body li > ul, .docs-body li > ol { margin: 6px 0 0; }
+.docs-body li > p { margin: 0 0 8px; }
+.docs-body a { color: var(--link); text-underline-offset: 2px; }
+.docs-body strong { font-weight: 650; }
+.docs-body sub { font-size: 13px; line-height: 1.5; color: var(--muted); vertical-align: baseline; display: block; margin: -4px 0 16px; }
+.docs-body .lede { font-size: 18px; color: var(--muted); }
+.docs-body :not(pre) > code { font-family: var(--mono); font-size: 0.88em; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.docs-body :is(h1, h2, h3, h4) code { font-size: 0.9em; padding: 0; border: 0; background: none; }
+.docs-body img { max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
+.docs-body figure.shot { margin: 0 0 16px; }
+.docs-body figure.shot a { display: block; }
+.docs-body figure.shot img { display: block; }
+.docs-body figure.shot figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); }
+[data-theme="dark"] .docs-body .only-light, [data-theme="light"] .docs-body .only-dark { display: none; }
+
+/* tables (the look of the landing page's panel table) */
+.table-wrap { margin: 0 0 20px; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+.table-wrap th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 12px; background: var(--surface); white-space: nowrap; }
+.table-wrap td { padding: 9px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+.table-wrap td:first-child { min-width: 9em; }
+.table-wrap td[style*="right"] { white-space: nowrap; }
+.table-wrap td code { overflow-wrap: normal; }
+.table-wrap code .nw { white-space: nowrap; }
+
+/* code blocks: shiki's css-variables theme, mapped to theme.css colours (dark first) */
+.docs {
+  --shiki-foreground: var(--text);
+  --shiki-background: var(--surface);
+  --shiki-token-comment: var(--muted);
+  --shiki-token-punctuation: var(--muted);
+  --shiki-token-keyword: var(--accent);
+  --shiki-token-string: var(--seg-paint);
+  --shiki-token-string-expression: var(--seg-paint);
+  --shiki-token-function: var(--src-app);
+  --shiki-token-constant: var(--over);
+  --shiki-token-parameter: var(--src-user);
+  --shiki-token-link: var(--link);
+}
+/* Light: the colours that read below 4.5:1 on white (seg-paint, over, src-user) give way to
+   other theme.css colours that don't. */
+[data-theme="light"] .docs {
+  --shiki-token-keyword: var(--text);
+  --shiki-token-string: var(--accent);
+  --shiki-token-string-expression: var(--accent);
+  --shiki-token-constant: var(--src-app);
+  --shiki-token-parameter: var(--text);
+}
+.code { margin: 0 0 20px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.code figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.code .copy { font: 600 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; }
+.code .copy:hover { border-color: var(--muted); }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; tab-size: 2; }
+.code pre code { font-family: inherit; }
+
+/* the sequence diagram (sequence-diagram.js): theme.css colours only. It keeps a readable size and
+   scrolls sideways on narrow screens rather than shrinking its text. */
+.seq { margin: 0 0 12px; }
+.seq-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.seq svg { display: block; width: 100%; min-width: 600px; height: auto; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.seq-hidden { fill: var(--accent); fill-opacity: 0.18; }
+.seq-box { fill: var(--surface-2); stroke: var(--border); }
+.seq-name { fill: var(--text); font-size: 14px; font-weight: 650; }
+.seq-life { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+.seq-note { fill: var(--bg); stroke: var(--accent); }
+.seq-note-text { fill: var(--text); font-size: 13px; }
+.seq-msg { stroke: var(--text); stroke-width: 1.5; }
+.seq-reply { stroke-dasharray: 6 4; }
+.seq-head { fill: var(--text); }
+.seq-label { fill: var(--text); font-size: 13px; }
+
+/* callouts */
+.callout { margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.callout.warning { border-left-color: var(--over); }
+.callout-title { margin: 0 0 4px !important; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.callout > :last-child { margin-bottom: 0; }
+
+/* 404 */
+.docs-404 { padding: 72px 0 96px; max-width: 640px; }
+.docs-404 p { color: var(--muted); }
+
+/* focus */
+.docs a:focus-visible, .docs button:focus-visible, .table-wrap:focus-visible, .seq-scroll:focus-visible, .code pre:focus-visible, .skip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* below 1100px: no "On this page" column */
+@media (max-width: 1099.98px) {
+  .docs-grid { grid-template-columns: 210px minmax(0, 1fr); gap: 36px; }
+  .docs-toc { display: none; }
+}
+
+/* below 768px: one column; the sidebar is a drawer behind "Menu" */
+@media (max-width: 767.98px) {
+  .docs-grid { display: block; }
+  .docs-side { position: sticky; top: var(--top); z-index: 10; max-height: none; overflow: visible; padding: 0; margin: 0 -16px; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .docs-menu { display: flex; align-items: center; gap: 8px; width: 100%; height: 46px; padding: 0 16px; font: inherit; font-size: 15px; color: var(--text); background: transparent; border: 0; cursor: pointer; text-align: left; }
+  .docs-menu-current { margin-left: auto; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+  .docs-sidebar { display: none; }
+  .docs-side[data-open] { z-index: 35; } /* above the site header (z-index 20) */
+  .docs-side[data-open] .docs-sidebar { display: block; position: fixed; z-index: 31; top: 0; left: 0; bottom: 0; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 32px; background: var(--bg); border-right: 1px solid var(--border); }
+  .docs-side[data-open] .docs-scrim { display: block; position: fixed; inset: 0; z-index: 30; background: var(--scrim); }
+  .docs-close { display: block; margin: 0 0 16px auto; padding: 6px 12px; font: inherit; font-size: 14px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+  html.docs-drawer-open { overflow: hidden; }
+  .docs-main { padding-top: 24px; }
+  .docs-body h2 { margin-top: 40px; font-size: 22px; }
+  .docs-body :is(h2, h3, h4) { scroll-margin-top: calc(var(--top) + 62px); }
+  .pager { grid-template-columns: 1fr; }
+  .pager .next { grid-column: 1; }
+}
+
+/* motion: smooth jumps and the drawer slide only when motion is welcome */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.docs) { scroll-behavior: smooth; }
+  @media (max-width: 767.98px) {
+    .docs-side[data-open] .docs-sidebar { animation: docs-drawer-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+  }
+}
+@keyframes docs-drawer-in { from { transform: translateX(-24px); opacity: 0; } }

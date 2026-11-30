@@ -1,0 +1,76 @@
+export const metadata = { title: "Node (node:http)" };
+
+# Node (`node:http`)
+
+```js
+import { createServer } from "node:http";
+import { createTimings, MemoryStore } from "caliper-timings/node";
+
+const timings = createTimings({ token: process.env.CALIPER_TOKEN, store: new MemoryStore() });
+
+createServer(async (req, res) => {
+  if (await timings.handle(req, res)) return; // GET /__caliper/timings/:id; false for everything else
+
+  if (req.method === "POST" && req.url === "/api/generate") {
+    const run = await timings.start(req, res); // null unless this request is marked
+    run?.mark("dbStart");
+    const row = await db.query(/* … */);
+    run?.mark("dbEnd");
+    const messages = [{ role: "system", content: SYSTEM }, { role: "user", content: row.text }];
+    run?.prompt(messages); // each message's role and size in bytes, never its text
+    run?.mark("modelCallSent");
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for await (const chunk of model.stream(/* … */)) res.write(chunk); // the first write with bytes: firstChunk
+    res.end();
+    return;
+  }
+  // … your other routes and your 404
+}).listen(8787);
+```
+
+- **`handle(req, res)`** answers `GET /__caliper/timings/:id` in SPEC.md's check order and returns `true`. For any other request it returns `false` and doesn't touch the response. With no token set it returns `false` for every request, so your own 404 answers.
+- **`start(req, res)`** returns a `CaliperRun` only when the request carries a valid `x-caliper-run` and the right `x-caliper-token`. Otherwise it returns `null` and the request and response are left exactly as they were. Call it first thing in the route: marks are measured from the moment `start()` was called.
+- **`run.mark(name)`** records ms since then. Name spans with `<name>Start` / `<name>End` (`dbStart` / `dbEnd`); Caliper shows each pair as a span called `<name>`. `modelCallSent`, `firstChunk` and `modelFirstChunk` are reserved. `modelFirstChunk` is the model's first chunk reaching your code: mark it from your SDK's per-chunk callback. Only its first call counts, and a record already saved (at `firstChunk`) is saved again with it, so the one line below is enough. See [AI SDK](/docs/timings/ai-sdk). A name outside `^[A-Za-z][A-Za-z0-9_]{0,63}$` is skipped, not thrown, and Caliper prints it under "problems reported by the server".
+- **`run.prompt(messages)`** records each message's role and its size in bytes (UTF-8), in order, for Caliper's prompt sizes. Pass the same list you send to the model, just before the model call. With a separate system text (the AI SDK's `system:`, Anthropic's API), pass it as the first message. It never records the text. A message's size is its `content` string, or the sum of its text parts as SDKs send them: `content: [{ type: "text", text }]` (AI SDK model messages, OpenAI, Anthropic) or, with no `content`, `parts: [{ text }]` (Gemini). A part that isn't text (an image, a file, a tool call) makes that message's size `null`, never a partial sum, with a problem naming the message and part by number (and the part's type when it looks like one, e.g. `"image"`). A role that isn't a lowercase name (`system`, `user`, `assistant`, …) is recorded as `"?"`.
+
+  ```js
+  // AI SDK (v6, where convertToModelMessages is async): the model messages, system text first
+  const modelMessages = await convertToModelMessages(messages);
+  run?.prompt([{ role: "system", content: system }, ...modelMessages]);
+  // Gemini SDK (@google/generative-ai): the history, then the new message
+  run?.prompt([...history, { role: "user", parts: [{ text: msg }] }]);
+  ```
+
+  With tool calling, a later turn's history has tool calls and results, so those messages show `null`. It reads the list and never changes it. A later call replaces an earlier one. See [SPEC.md](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md#prompt-sizes).
+- **`run.prompt(messages, { parts })`** also names pieces of a message: `parts` is a list of `{ message, name, text }`, where `message` is the index in `messages` (0 for the first), `name` follows the role rule (else `"?"`), and `text` is the exact string you put in that message, label included (`"Title: …"`). For each one it records the name, the text's size in bytes, and `found`: whether that text is inside the message. The text is used for that check and dropped, never recorded. Problems name a part by number only. A part naming no message, or one that can't be read, isn't recorded. At most 50 parts per message.
+  ```js
+  run?.prompt(messages, { parts: [{ message: 1, name: "title", text: titleLine }, { message: 1, name: "article", text: articleText }] });
+  ```
+- **`source` on a part** says who wrote its text: `"app"` (your own text), `"user"` (the person using the feature) or `"outside"` (anyone else). It's recorded as you give it; Caliper never fills it in, so a part without one shows as unknown. Any other value isn't recorded, with a problem naming the part by number. Needs caliper-timings 0.6.0: older versions ignore it without a problem.
+  ```js
+  { message: 0, name: "instructions", text: SYSTEM, source: "app" },
+  { message: 1, name: "question", text: question, source: "user" },
+  { message: 1, name: "search_results", text: results, source: "outside" },
+  ```
+
+### Choosing a source
+
+**Could anyone other than the person pressing the button have written this text? Then it's `"outside"`, even if it's in your own database.** It depends on the feature, not the field: a post's text is `"user"` when only its author can run the AI on it, and `"outside"` when readers can too. A part that mixes sources takes the least trusted one (`outside`, then `user`, then `app`); a label you put in front (`"Title: "`) doesn't make it `"app"`. Not sure? Leave it out: unknown is shown as unknown.
+- **When the record is saved:** at the first `res.write` with bytes, with `firstChunk` marked then. Otherwise when the response closes, whether it finished or the client left. `status` is `res.statusCode`, or `null` if no headers were sent. Every write goes through unchanged.
+
+## It never changes your app
+
+A marked request succeeds or fails exactly as it would unmarked; that's the protocol's [rule](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md#the-rule-never-change-the-app). Nothing in the wrapper throws into your request:
+- **`start()`** returns `null` if anything inside it fails, and the request runs unmarked.
+- **`mark()` and `save()`** never throw or reject.
+- **A store that throws or rejects** on save is logged to `console.error`, and the record is dropped.
+- **A URL `handle()` can't parse** is left to your app.
+- **A store failure while Caliper reads the timings endpoint** answers that request with 500.
+
+## MemoryStore
+
+`MemoryStore` keeps records in a `Map`, for 10 minutes after each write.
+
+**Use it for single-process servers only.** On Workers, or several processes behind a load balancer, each one has its own `Map`, so Caliper's read can land where the write never happened (`404`).
+
+**Cleanup:** every `put` deletes every expired record first, and a `get` that finds an expired record deletes it. After a write, the store holds only records written in the last 10 minutes. If writes stop, what's left stays until the next `put` or `get`. That's bounded by the last 10 minutes of marked requests, not a growing leak. Only requests carrying the right token create records.

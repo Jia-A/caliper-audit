@@ -1,0 +1,57 @@
+export const metadata = { title: "Your first audit" };
+
+# Your first audit
+
+The example is an AI "generate a social post" button on a blog page. The page needs a logged-in user, so save a session first. **No login on your app? Skip `caliper login` and leave out `--auth`.**
+
+```sh
+caliper login https://your-app.example.com
+```
+
+A browser window opens. Log in by hand, then click **Resume** in the Playwright Inspector. The session (cookies and local storage) is saved to `auth.json` in the current directory.
+
+Then audit with that session (`--auth`; without it there's no saved session):
+
+```sh
+caliper audit https://your-app.example.com/blog/your-post-id \
+  --auth auth.json \
+  --step "share on socials" \
+  --measure "^(re)?generate$" \
+  --output textarea
+```
+
+Caliper opens the page, clicks **Share on socials**, then clicks **Generate** or **Regenerate**. It times how long it takes until the `textarea` first shows new content, and repeats this three times. The first run is "cold" (a fresh browser); the median covers the warm runs, 2 and later.
+
+This is the real output of that command on a local test page (a blog post with the same buttons, streaming its reply from `127.0.0.1`), on Nov 13, 2026. Runs 2 and 3 are cut to their first line:
+
+```
+run 1 (cold)    431 ms
+    POST http://127.0.0.1:47900/api/social/post-1/generate → 200 text/event-stream
+    chosen from 1 request(s): explains 21 of 21 output changes (body bytes ≤ 250 ms before each), no other request explains any
+    share: 21 of 21 output changes from its first body byte (100%) — the first run asks below 95% (Caliper's own threshold, no outside source)
+    click → request sent                     6 ms
+    browser: response headers received     403 ms
+    headers → first paint                   22 ms   (done 948 ms after paint; ended ERR_ABORTED after full body — treated as finished)
+    clock check: response headers within 0.7 ms of Resource Timing
+    click → first word                     431 ms
+    click → done                          1382 ms
+    streaming span                         951 ms
+    Streams.
+run 2           406 ms
+    ...
+run 3           430 ms
+    ...
+cold 431 ms · median 418 ms · worst 431 ms
+done: median 1371 ms · span median 954 ms
+Streams — streaming span 954 ms (median of 2 warm runs).
+Where to look — browser (median of 2 warm runs)
+    Every part is within its limit.
+summary
+    ✓ streaming   Streams — streaming span 954 ms (median of 2 warm runs).
+verdict
+    People waited a median of 418 ms for the first word (2 warm runs).
+    In the browser: nothing over its limit.
+report: wrote /path/to/caliper-report.html
+```
+
+On a real app, "Where to look" lists every part over its limit, biggest first, with things to check ([Where to look](/docs/cli/what-gets-measured#where-to-look)). The report path is shortened here.

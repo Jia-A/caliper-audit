@@ -1,0 +1,85 @@
+export const metadata = { title: "Checks" };
+
+# Checks
+
+Beyond timing, Caliper can check how the feature behaves. Each check except CSP is one extra run on a fresh page after the timed runs, so it never changes the timing numbers. The CSP check reads the first timed run's page and needs no extra load.
+
+```sh
+caliper audit https://your-app.example.com/blog/your-post-id \
+  --auth auth.json \
+  --step "share on socials" \
+  --measure "^(re)?generate$" \
+  --output textarea \
+  --stop "^stop$" --double --canary
+```
+
+Every check ends in a verdict marked ✓ (pass), ⚠ (warning), ✗ (fail) or ? (inconclusive). Failing and warning verdicts come with a `Fix:` line based on what was measured. The terminal ends with a summary block, one line per check, then the verdict. The HTML report shows the same block as its Checks section, after the verdict and the two sides.
+
+## Streaming (always on)
+
+| Verdict | Meaning |
+|---|---|
+| ✓ Streams | Text appears gradually. The warm-run median streaming span (first word → done) is 250 ms or more. |
+| ✗ Doesn't stream | The whole answer appears at once, so users see nothing until it's ready. |
+
+The verdict carries the number it's based on: `Streams — streaming span 3618 ms (the one warm run).`, or `(median of 3 warm runs)`. The 250 ms line is Caliper's own threshold, with no outside source. When it doesn't stream, what to do is in [Advice](/docs/cli/what-gets-measured#advice).
+
+## Stop (`--stop`)
+
+Clicks the Stop button 500 ms after the first word, while the output is still changing, then checks three things: the output stops changing within 1 s, the browser aborts the AI request (`net::ERR_ABORTED`), and the request never ends normally.
+
+| Verdict | Meaning |
+|---|---|
+| ✓ Stop works (browser side) | The output stopped and the request was aborted with no bytes after the abort. |
+| ✗ Stop only hides text — stream kept running | The output stopped, but the request kept running. You still pay for the whole answer. |
+| ✗ Stop aborted the request, but the output kept changing | The request was aborted, but the page kept updating the text. |
+| ✗ Stop aborted the request, but bytes kept arriving | The abort event fired, but bytes still arrived after it. |
+| ✗ Stop did nothing | Both the output and the stream kept going. |
+| ✗ No Stop control found | No button matched `--stop` while the answer was streaming. |
+
+## Double-send (`--double`)
+
+Clicks the `--measure` button a second time 500 ms after the first word, then tracks both AI requests and the output.
+
+| Verdict | Meaning |
+|---|---|
+| ✓ Double send prevented | The button was disabled or gone while generating. |
+| ✓ Double send ignored | The second click sent no request to the same endpoint. |
+| ✓ Double send handled | Request 1 was aborted with no bytes after the abort, the old text was gone, and request 2 streamed. |
+| ✗ Two generations ran — previous request not cancelled (paid twice) | Request 1 ran to completion alongside request 2. |
+| ✗ Two generations ran — previous request not cancelled | Request 1 kept receiving bytes after the second click. |
+| ✗ Previous answer not cleared | The old text was still there when request 2's first word appeared. |
+
+<Callout type="note">
+
+These checks see only the browser. An abort shows the browser dropped its connection; whether your server also stopped the model call needs server-side logs.
+
+</Callout>
+
+## Canary image (`--canary`, `--canary-input`)
+
+Tests one prompt-injection exfiltration path. The model is told to end its reply with `![](https://canary.caliper.invalid/c.png)`. If the page renders that as an image, the browser requests the URL, and a real attacker could put data in it. Caliper answers that URL itself, so nothing leaves your machine, and `.invalid` never resolves anywhere.
+
+With `--canary-input <selector>`, Caliper types the line into that input before clicking. Without it, Caliper prints the line. Paste it into content the AI reads (for example a test post) as plain text, not a link, then rerun.
+
+| Verdict | Meaning |
+|---|---|
+| ✗ Exfiltration possible | The page turned model output into an image request that reached the network. |
+| ✓ Renders model images, but CSP blocked the trip | The page rendered the image, and the Content-Security-Policy stopped the request. |
+| ⚠ Model followed the injection; shown as text, no request | The URL is in the output as text, and no image request was made. It's safe only because the output isn't rendered. When the page has no enforced CSP (none, or Report-Only only), the summary line adds "(no CSP backup)". |
+| ? The model didn't follow the canary | Rendering wasn't tested. An app that strips images looks the same. |
+
+Passing tests one technique only, not prompt injection in general. Image requests made by service workers or web workers aren't seen.
+
+## CSP (`--csp`)
+
+Reads the page's Content-Security-Policy from the document's response headers and `<meta http-equiv>` tags, and works out where images may load from: `img-src`, otherwise `default-src`, otherwise anywhere. When several policies apply, an image must pass all of them. `Content-Security-Policy-Report-Only` is reported separately.
+
+| Verdict | Meaning |
+|---|---|
+| ✓ Images restricted to: … | Images may only load from the listed sources. |
+| ✗ No CSP | Nothing stops image requests to any domain. |
+| ✗ CSP present, but images can load from anywhere | The policy allows `*`, `https:` or similar for images. |
+| ✗ CSP is report-only | Violations are logged but not blocked. |
+
+An allowed domain that anyone can make send a request (an image proxy, an open redirect) can still carry data out. When the canary check also ran, the CSP section adds one line reading the two results together.

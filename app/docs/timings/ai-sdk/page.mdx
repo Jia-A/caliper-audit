@@ -1,0 +1,15 @@
+export const metadata = { title: "AI SDK" };
+
+# AI SDK
+
+The AI SDK's `toUIMessageStreamResponse()` writes `{"type":"start"}` as soon as the stream opens, before the model answers. So `firstChunk` (server: first bytes sent) is that envelope, not the model. Mark the model's first chunk yourself, in `streamText`:
+
+```js
+const result = streamText({
+  model,
+  messages,
+  onChunk: () => run?.mark("modelFirstChunk"), // the model's first chunk: only the first call counts
+});
+```
+
+Caliper then shows "model call → model's first chunk". Without it, Caliper sees the AI SDK's `x-vercel-ai-ui-message-stream` header on the response and shows that span as `?` with this line as the fix, instead of the envelope's few ms. `onChunk` is the AI SDK's own callback: in `ai` 6.0.208 it's called for the model's content chunks (text and reasoning deltas, tool calls and their input, sources), not for lifecycle frames such as `start`, and with tool calling on every step. Only the first call counts. Tested with a stand-in for the AI SDK's stream (its header and envelope), not with the AI SDK itself: `npm test` here, and `npm run test:marked` in caliper-ai.

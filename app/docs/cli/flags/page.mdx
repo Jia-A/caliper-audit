@@ -1,0 +1,38 @@
+export const metadata = { title: "Flags reference" };
+
+# Flags reference
+
+## `caliper audit <url>`
+
+| Flag | Default | |
+|---|---|---|
+| `--measure <text>` | required (or `--measure-selector`) | The button whose click starts the timer. |
+| `--measure-selector <css>` | none | Click the one element this CSS selector matches instead of a button by name. See [icon-only buttons](/docs/cli/icon-only-buttons). |
+| `--output <selector>` | required | CSS selector for the element where the AI output appears. Caliper reads `value` (inputs and textareas) or else `textContent`. |
+| `--step <text>` | none | A button to click before measuring. Repeat the flag for several, clicked in order. |
+| `--step-selector <css>` | none | A step clicked by CSS selector instead of name, for a button with no name (its text hidden, or icon only). It must match exactly one element, and Caliper prints `clicking <…> for --step-selector "…"`. `--step` and `--step-selector` run in the order given. |
+| `--runs <n>` | `3` | Number of runs. |
+| `--headed` | off | Show the browser window. Useful for debugging a flow. |
+| `--auth <path>` | none | Session saved by `caliper login`. A path with no file is an error before any run. Without `--auth` there's no saved session (an `auth.json` in the current directory is not loaded), and Caliper prints `No --auth given: running without a saved session.` |
+| `--timeout <ms>` | `60000` | Limit for page loads, finding buttons, the output changing, and the AI request finishing. |
+| `--request <"METHOD /path" \| regex>` | auto | Name the AI request instead of auto-detecting it. `"POST /generate"`: that method and exactly that path, on any origin, with any query string. Anything else is a case-insensitive regex on the URL. A run where no request matches, or where 2 or more do, is reported as "AI request not identified" with the requests it saw or every match, and the audit goes on. |
+| `--report <path>` | `caliper-report.html` | Where to write the HTML report. It's written in the current directory unless you give a path. A bare `--report` uses the default. |
+| `--no-report` | off | Don't write the HTML report. |
+| `--settle-ms <ms>` | `2000` | The answer counts as done at its last change once the output has been unchanged this long. |
+| `--stop <text>` | off | Run the [Stop check](/docs/cli/checks#stop---stop) with the button whose name matches. |
+| `--double` | off | Run the [double-send check](/docs/cli/checks#double-send---double). |
+| `--canary` | off | Run the [canary image check](/docs/cli/checks#canary-image---canary---canary-input); you plant the canary line yourself. |
+| `--canary-input <selector>` | none | Run the canary check, typing the canary line into this input first. Implies `--canary`. |
+| `--csp` | off (on with `--canary`) | Run the [CSP check](/docs/cli/checks#csp---csp). |
+| `--input <selector>` | the only text box | Where to type `--prompt`. Without it, Caliper uses the page's only visible text box (textarea, text input or contenteditable) and prints `typing into <textarea> textarea[name="chat"], the only text box on the page — to use another: --input "<css>"`. With several it stops and lists them as `--input` flags; with none it says so. |
+| `--prompt <text>` | none | Time a [chat-style page](/docs/cli/chat-style-pages): type this and send it. Makes `--measure` and `--measure-selector` optional. |
+| `--server-timings <origin>` | off | With `CALIPER_TOKEN` set, add [marked visits](/docs/cli/marked-visit) that stamp the AI request to this origin. |
+| `--server-runs <n>` | `3` | Number of marked visits, 1 to 10. Only with `--server-timings`. |
+
+`--step` and `--measure` match accessible button names as case-insensitive regular expressions, so `"^(re)?generate$"` matches exactly "Generate" or "Regenerate". If a pattern matches more than one button, Caliper stops and asks you to make it more specific.
+
+## `caliper login <url>`
+
+| Flag | Default | |
+|---|---|---|
+| `--auth <path>` | `auth.json` | Where to save the session. |
