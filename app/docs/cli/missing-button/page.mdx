@@ -1,0 +1,11 @@
+export const metadata = { title: "When a button doesn't appear" };
+
+# When a button doesn't appear
+
+If a `--step` or `--measure` button doesn't appear within `--timeout`, the audit stops with `No button matching /<pattern>/i (<flag>) appeared within <ms> ms.`, followed by things to check. They come only from what Caliper can see:
+
+- **The buttons it saw:** `Buttons I saw: "…", "…". None matched /<pattern>/i.` These are the visible buttons' accessible names at the timeout, from the same accessibility tree the search uses, in page order, trimmed and deduped. At most 15 are shown, then `(and <n> more)`. Unnamed buttons (icon-only) aren't listed. If the page can't be read, there's no such line.
+- **With `--auth`:** if a cookie in that file for the audited site (its host, or a parent domain cookie) has expired: `Your saved login (<file>) has cookies that expired on <date> — run: caliper login <url> --auth <file>`. When there are several dates, it says "between &lt;first&gt; and &lt;last&gt;". If no cookie has expired, nothing is said about login.
+- **Without `--auth`:** `No saved login was used. If this button only shows when logged in, run caliper login first and pass --auth.`
+
+This applies to the timed runs. The Stop, double-send and canary checks and the marked visits report their own first line, as before. Tested with `npm run test:auth` (end to end) and `npm run test:loadhints` (unit).

@@ -1,0 +1,145 @@
+export const metadata = { title: "Marked visit" };
+
+# Marked visit (`--server-timings`)
+
+Server-side timings from marked runs, read from a Caliper wrapper on your server: [`caliper-timings`](/docs/timings), or anything that implements its [protocol](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md). They're printed in the terminal, and the HTML report shows the same numbers: the server's bar and hints near the top, and the full table under Details.
+
+```sh
+CALIPER_TOKEN=… caliper audit http://localhost:5173/post/1 --measure "^generate$" --output textarea \
+  --server-timings http://localhost:8787
+```
+
+After the timed runs, Caliper builds a match key from the AI request each run picked (auto-detected, or by `--request`). The key is the method, origin and path, with the query string dropped. A path segment that differs between runs becomes a one-segment wildcard (`POST https://api.example.com/chat/*/reply`). Then it loads the page once more for each marked visit (`--server-runs`, default 3). In each visit, the first request after the click that matches the key gets two headers: `x-caliper-run` (a fresh id per visit, printed) and `x-caliper-token` (the value of `CALIPER_TOKEN`, never printed). No other request is touched, and the timed runs are never stamped.
+
+- **The token only goes to the origin you name.** The key's origin must equal `--server-timings` exactly (scheme, host and port). A subdomain, a longer host or a longer port is not a match. Otherwise Caliper sends nothing and prints `Server timings ? — AI request goes to <origin>, not <named origin>; token not sent.`
+- **Both are needed.** `CALIPER_TOKEN` without `--server-timings` does nothing. `--server-timings` without `CALIPER_TOKEN`, or with anything other than an `http(s)` origin, is an error before any run. So is `--server-runs` outside 1–10, or without `--server-timings`.
+- **Before any run** it prints how many times the audit will trigger the AI feature: `This audit triggers the AI feature up to 5 times (2 timed + 3 marked).` It counts triggers, not requests, because the endpoint isn't known until the runs pick it. One trigger can send more than one request. `--stop` adds 1, `--double` adds 2 (it clicks twice) and `--canary` adds 1: `up to 6 times (2 timed + 1 marked + 1 Stop check + 2 double-send)`. The line is also printed without `--server-timings` when any of those three is on. Tested with `npm run test:loadhints` (the count) and `npm run test:marked` (the line).
+- **Runs whose page failed to load are left out of the key**, as long as at least one run loaded. Every line about the marked visits then says so, for example `(key from 2 of 3 runs; run 2 failed to load)`. If only one run loaded, the line also adds `(key from 1 run — changing path parts can't be detected)`. If no run loaded, there's no marked visit (the audit stops at "Inconclusive — page failed to load").
+- **No marked visit, with the reason, when:** any run's AI request wasn't identified; or the runs disagree on method, origin or number of path segments (the line names each run's request).
+- **Token pre-check first, once.** Before the marked visits, Caliper asks `GET <origin>/__caliper/timings/caliper.precheck` with `Authorization: Bearer <token>`. That id is deliberately malformed (`.` isn't allowed in run ids), so the request can never reach a real record. One line says what it got:
+  - `400`: `Server timings — pre-check: feature on, token accepted (expected 400 on the test id caliper.precheck)`, and the marked visits go ahead. 400 is the answer Caliper wants here: the wrapper checked the token, then refused the malformed id.
+  - `401`: `Server timings ? — pre-check: token rejected (401 on caliper.precheck): wrong, expired or rotated; no marked visit.`
+  - `404`: `Server timings ? — pre-check: feature off (404 on caliper.precheck): no Caliper wrapper at <origin>, or CALIPER_TOKEN not set on the server; no marked visit.`
+  - anything else: `Server timings ? — pre-check: got HTTP <status> on caliper.precheck from <url>; no marked visit.`
+  - a network error: `Server timings ? — pre-check: couldn't reach <url>: <error>; no marked visit.` (not covered by a test yet)
+  Redirects are never followed, so the token can't be carried to another origin.
+- **A marked visit fails** (`Server timings ? — marked visit <i> of <n>: …`) when its page fails to load (followed by the same [things to check](/docs/cli/known-limits) as a timed run, then `Rerun to try again.`), when no request matches the key, when 2 or more do (all are listed), when its AI request isn't the stamped one, or when its record can't be read (see below). When the run fails after a request was stamped (for example the output never changes), the line says what that request got: `stamped POST <url> (answered HTTP 403), then: Timed out after …`, or `(no response: net::ERR_EMPTY_RESPONSE)`, or `(no response by the end of the visit)` (not covered by a test yet). A server that refuses the `x-caliper-*` headers shows up here. Each visit is judged on its own. A failed visit is left out of the block below.
+- **Each valid visit** prints `Server timings — marked visit <i> of <n> sent x-caliper-run <id> on <request> (matched <key>)`. With `--runs 1` the line adds `(key from 1 run — changing path parts can't be detected)`.
+- **Then it fetches each visit's record** (`GET <origin>/__caliper/timings/<id>`, same bearer) and prints them under the user timings, never mixed into them. The header says how many of the marked visits it's from. With several, there's one column per visit, then min · median · max across the visits that recorded that mark. Spans are worked out inside each visit first, then summarised, never by subtracting one median from another. If no visit succeeds: `Server timings ? — 0 of <n> marked visits succeeded`. This output is from the local test fixture (a fake wrapper whose wait before the query and query length vary per visit), not a real server:
+
+  ```txt
+  Inside the server (from 3 of 3 marked runs) — ms after the request arrived, status 200
+      marked visit                         1     2     3
+      postgresStart                        1    31    10   min 1 · median 10 · max 31 ms
+      postgresEnd                         42    42    81   min 42 · median 42 · max 81 ms
+      model call sent                     42    42    81   min 42 · median 42 · max 81 ms
+      server: first bytes sent           343   344   382   min 343 · median 344 · max 382 ms
+    spans
+      postgres                            41    11    71   min 11 · median 41 · max 71 ms   (postgresStart → postgresEnd)
+      model call → first bytes sent      301   302   301   min 301 · median 301 · max 302 ms
+    Request Map — what's inside each AI request (sizes only)
+    prompt sizes: none recorded (needs caliper-timings 0.2.0 or later, and run.prompt(messages) before the model call)
+    first bytes sent = the server's first write to the browser. If your app writes anything before the model's reply (a heartbeat, an envelope), this is that write.
+  ```
+
+  With one successful visit (for example `--server-runs 1`) there's no column row and no min · median · max, only the values. A mark or span that a successful visit didn't record shows `–` in its column, and min · median · max cover only the visits that recorded it (none with fewer than two).
+
+  **Marks and spans follow the [protocol](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md#marks).** Every recorded mark is shown under its own name, in the order the marks happened. The exceptions are `modelCallSent`, `firstChunk` and `modelFirstChunk` (caliper-timings 0.6.1), which are reserved and labelled. Spans:
+  - each `<name>Start` / `<name>End` pair the app recorded is a span called `<name>`;
+  - `modelCallSent` → `modelFirstChunk` is "model call → model's first chunk", when a visit recorded `modelFirstChunk`;
+  - otherwise `modelCallSent` → `firstChunk` is "model call → first bytes sent".
+
+  `firstChunk` is shown as "server: first bytes sent": the server's first write to the browser, not necessarily the model's first token. If your app writes anything before the model's reply (a heartbeat, an envelope), this is that write. A line under the block says so whenever a visit recorded it.
+
+  **AI SDK apps:** `toUIMessageStreamResponse()` writes `{"type":"start"}` as soon as the stream opens, before the model answers, so `firstChunk` is that envelope (2 ms after the model call on the app we tested, where the model took seconds). Mark the model's first chunk from `streamText`: `onChunk: () => run?.mark("modelFirstChunk")` (see [AI SDK](/docs/timings/ai-sdk) in the caliper-timings docs). When the marked visit's response carries the AI SDK's `x-vercel-ai-ui-message-stream` header and the record has no `modelFirstChunk`, Caliper shows no model span. It prints instead: `model call → first bytes sent ? — the AI response is an AI SDK UI message stream (header x-vercel-ai-ui-message-stream), which writes {"type":"start"} before the model answers, …`, and no model hint fires. The header is read from the response the browser got. Other SDKs or frameworks that write an envelope first aren't detected: there the "first bytes sent" note above is all Caliper can say. Tested with `npm run test:marked` (cases `u` and `k`) and `npm run test:serverblock`.
+
+  When a pair is missing one of its marks, or its End is before its Start, there's no span, and a line says why. Caliper never makes a span between unrelated marks. This one is from a fixture record with app-chosen names, made up for the test, that also reports one problem:
+
+  ```txt
+  Inside the server (from 1 of 1 marked run) — ms after the request arrived, status 200
+      dbStart                              1 ms
+      dbEnd                               42 ms
+      vectorSearchStart                   42 ms
+      vectorSearchEnd                     58 ms
+      cacheStart                          58 ms
+      warmupEnd                           58 ms
+      lockEnd                             58 ms
+      lockStart                           64 ms
+      model call sent                     64 ms
+      server: first bytes sent           365 ms
+    spans
+      db                                  41 ms   (dbStart → dbEnd)
+      vectorSearch                        16 ms   (vectorSearchStart → vectorSearchEnd)
+      model call → first bytes sent      301 ms
+      no cache span: cacheEnd wasn't recorded
+      no warmup span: warmupStart wasn't recorded
+      no lock span: lockEnd (58 ms) is before lockStart (64 ms)
+    Request Map — what's inside each AI request (sizes only)
+    prompt sizes: none recorded (needs caliper-timings 0.2.0 or later, and run.prompt(messages) before the model call)
+    problems reported by the server
+      mark name "db-start" rejected — use a letter, then up to 63 letters, digits or _ (e.g. dbStart)
+    first bytes sent = the server's first write to the browser. If your app writes anything before the model's reply (a heartbeat, an envelope), this is that write.
+  ```
+
+  And this one from a fixture record with Quill's names and `"runtime": "workers"`:
+
+  ```txt
+  Inside the server (from 1 of 1 marked run) — ms after the request arrived, status 200
+      postgresStart                        2 ms
+      postgresEnd                         43 ms
+      model call sent                     43 ms
+      server: first bytes sent           344 ms
+    spans
+      postgres                            41 ms   (postgresStart → postgresEnd)
+      model call → first bytes sent      301 ms
+      Workers time waits only — a span with only computation inside (no I/O) can read 0 ms.
+    Request Map — what's inside each AI request (sizes only)
+    prompt sizes: none recorded (needs caliper-timings 0.2.0 or later, and run.prompt(messages) before the model call)
+    first bytes sent = the server's first write to the browser. If your app writes anything before the model's reply (a heartbeat, an envelope), this is that write.
+  ```
+
+  With several visits there's one "no span" line per pair. It says how many visits had no span and which ones when not all, then the reason once if it's the same in each, otherwise each visit's values or reason (`no lock span in 2 of 2 visits: lockEnd is before lockStart (visit 1: lockEnd 58 ms, lockStart 63 ms · visit 2: lockEnd 59 ms, lockStart 64 ms)`).
+
+  **Problems the server reports.** A record's `problems` (for example a mark name the wrapper skipped) are printed last, under "problems reported by the server". Each distinct one is printed once, with the visits that reported it when there are several (`(2 of 3 visits: 1, 3)`). They're printed as the server wrote them, with control characters escaped and anything past 200 characters cut. A `problems` that isn't a list of strings makes that visit's record unusable, with the reason. The Workers note appears only when the record says `"runtime": "workers"`. Without that field, or with any other value, there's no note: Caliper doesn't guess where the server ran. Each mark is shown as the server recorded it, in ms after the request reached the route. A mark that isn't in the record isn't shown. A `404` prints `Server timings ? — token OK and wrapper present, but no record for run <id>.`; any other status, a record for another run id, or a mark that isn't a number prints `?` with the reason, and that visit is left out.
+  **Request Map — what's inside each AI request (sizes only).** A section of the block, after the spans, with this title in the terminal and as its heading in the HTML report. When the server records prompt sizes (caliper-timings 0.2.0's `run.prompt(messages)`, called with the list the app sends to the model), it shows each message's role and the size of its text in bytes, with its share of the total; then, with later caliper-timings, the named parts of each message, who wrote each part, and the bytes per source. Sizes only: the text is never recorded or shown. The title line is always there, above the sizes, the "none recorded" line or a `?` line:
+
+  ```txt
+    Request Map — what's inside each AI request (sizes only)
+    prompt sizes (marked visit 1) — UTF-8 bytes of each message's text as your app passed it to run.prompt(); not tokens
+      1 system                          2310 bytes   28%
+      2 user                            5874 bytes   72%
+      total                             8184 bytes
+  ```
+
+  **Named parts.** When the server also recorded named parts of a message (caliper-timings 0.4.0's `run.prompt(messages, { parts })`), each part is a row under its message, then what's left of the message:
+
+  ```txt
+      2 user                            3328 bytes   57%
+          author                          11 bytes   source: user (labelled by app)
+          title                           21 bytes   source: user (labelled by app)
+          code_snippet                    56 bytes   source: app (labelled by app)
+          article                       3232 bytes   source: user (labelled by app)
+          rest of message 2                8 bytes   source: unknown (not labelled)
+  ```
+
+  The rest is shown only when every part was found in the message and they fit inside it. Otherwise a line says why: `no rest of message 2: not every part was found in it`, or `the parts add up to 60 bytes, more than the message (they overlap or repeat)`. A part the server didn't find in its message shows `– bytes   not found in message 2 (the text given isn't in it)`; one whose text wasn't a string, `not measured`; one it couldn't compare, its bytes and `not checked`. A `parts` field Caliper can't read, or with a name that isn't a lowercase name, shows `parts ? — <why>` under that message only. Visits whose parts have different names aren't compared (`marked visit 2 named different parts`). Tested with `npm run test:serverblock` and end to end with `npm run test:prompt`, where a marker in a part's text and in its name never reaches the terminal or the HTML report; breaking both name guards makes that test fail.
+
+  **Who wrote each part.** When the prompt has named parts, each part says who wrote its text, as your app labelled it with `source` (caliper-timings 0.6.0): `app` (your own text), `user` (the person using the feature) or `outside` (anyone else: a database, the web, retrieved documents, other users' content), shown as `labelled by app`. Caliper never guesses a source: a part without one, the rest of a message, and a message with no parts named are `unknown`. A legend line under the heading says what the words mean. When some parts have no source, one line in [Advice](/docs/cli/what-gets-measured#advice) names them and says how to label them: `2 parts not labelled (article, author): add source: "app", "user" or "outside" to each in run.prompt() — needs caliper-timings 0.6.0; see its README, "Choosing a source"`. A source that isn't one of the three makes that message's parts unreadable (`parts ? — part 1's source isn't "app", "user" or "outside"`), and is never shown. With several visits, a part whose source differs names each visit's. The HTML report has a source column with a coloured square and the word (blue app, yellow user, red outside, grey unknown). Prompts without named parts look as before. Tested with `npm run test:serverblock`, and end to end with `npm run test:prompt`, where a marker given as a part's source is dropped by the wrapper and reaches neither the terminal nor the HTML report. A source is the app's claim: Caliper shows it, it doesn't check it.
+
+  **By source.** Under the total, the bytes each source wrote, with its share of the total:
+
+  ```txt
+      total                             5827 bytes
+      by source: app                    2555 bytes   44%
+      by source: user                   3264 bytes   56%
+      by source: outside                   0 bytes   0%
+      by source: unknown                   8 bytes   0%
+  ```
+
+  Each is the sum of the parts labelled with it; `unknown` adds the unlabelled parts, the rest of each message and every message with no parts named, so the four add up to the total. They're shown only when every message splits exactly: every message measured, every part found and measured, and the parts fitting inside their message. Otherwise one line says why, for the first message that doesn't (`no by-source totals: message 2: not every part was found in it`), and nothing is estimated. With several visits that differ, a column per visit, then min · median · max. Tested with `npm run test:serverblock` and `npm run test:prompt`; breaking the sum (leaving out the rest, or summing parts that weren't found) makes them fail.
+
+  These are the sizes your app reported, not tokens and not the size of the request to the model. The text itself is never recorded or shown. A message the server couldn't measure (for example one with an image or tool-call part) shows `–` and "not measured (see problems reported by the server)", the total counts only the measured ones (`total (2 of 3 measured)`), and the measured messages show `share ? (not every message was measured)` instead of a percentage of that partial total. With several marked visits, the visits with the same messages (count and roles) as the first one that recorded any are compared. If their sizes are the same, there's one table and the heading says so (`prompt sizes (the same in marked visits 1, 2, 3)`). If not, there's a column per visit, then min · median · max, and no share. A visit that recorded none, sent different messages, or sent sizes Caliper can't read gets its own line (`prompt sizes: marked visit 2 sent different messages (3: system, user, user), so it isn't compared`). Without any, one line says so: `prompt sizes: none recorded (needs caliper-timings 0.2.0 or later, and run.prompt(messages) before the model call)`. A `prompt` field Caliper can't read, including a role that isn't a lowercase name (it could be text), gets `prompt sizes ? — marked visit <i>: <why>`, and that visit's timings are still shown. A role of up to 32 lowercase letters or `_` is shown as it is, so if your app puts text there, that text is shown; anything else isn't. The HTML report shows the same rows as a table under the server bar (only there, not again in Details), or the same "none recorded" or `?` line. Tested with fixture records (a fake wrapper) and end to end with caliper-timings itself (its source) on a local `node:http` app (`npm run test:prompt`): a marker put in the system text, in a role, in a list of parts and in an extra key shows up only as sizes, and is nowhere in the terminal output or the HTML report. Breaking both guards (the wrapper keeping a role that's text, and Caliper showing any role) makes that test fail.
+- **Their timing isn't reported.** Marked visits aren't timed runs and are left out of the medians, because they run with request interception on, which Playwright documents as turning off the HTTP cache.
+- **Requests made during page load are never stamped or counted.** Interception starts just before the click and ends with the run.
+- **Tested** against local fixtures only (including a fake wrapper that answers like Quill's, in the same order), in click runs and chat-style runs, with and without `--request`. Several visits are tested in click runs: all succeed, one of three fails, all fail, one visit, and one visit's record missing a mark. Span pairing is tested with Quill's `postgresStart`/`postgresEnd` (shown as `postgres`), with app-chosen pairs, and with a Start without its End, an End without its Start, and a reversed pair. It hasn't been tested on a real server, on a cross-origin API behind a CORS preflight, or together with `--stop`, `--double` or `--canary`.
+- **In the HTML report**, only with `--server-timings`: near the top, an "Inside the server" section with the server's bar and hints ([Where to look](/docs/cli/what-gets-measured#where-to-look)), and one line saying these come from separate runs on the server's clock and are never added to the browser timings. Under Details: the block as a table (one column per visit, then min · median · max), the no-span lines, the Workers and first-bytes notes, and the server's problems. Then come the pre-check, visit and `?` lines as printed, in "Run details", which is open when no visit succeeded. Tested end to end on the fixtures: every row has the terminal's numbers, the browser tiles stay the timed runs' own, and with no visit succeeding there are the lines and no table. Mark names and problems from the server are escaped (unit-tested).

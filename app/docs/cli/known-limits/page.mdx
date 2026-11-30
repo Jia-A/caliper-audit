@@ -1,0 +1,33 @@
+export const metadata = { title: "Known limits" };
+
+# Known limits
+
+- **"Cold" means the first run in a fresh browser, not a first-ever visit.** All runs share one browser context. Runs 2 and later reuse connections, the HTTP cache and cached CORS preflights. That is why the median covers runs 2 onward and the cold run is reported on its own.
+- **A part's source is your app's label, not checked.** Caliper shows `labelled by app` because that's all it knows; it doesn't verify who wrote the text.
+- **Headers aren't the first chunk.** A streaming server that sends headers immediately shows a tiny "browser: response headers received" even when the first real chunk comes much later. That wait then shows up in "headers → first paint".
+- **The clock check needs `Timing-Allow-Origin` on cross-origin APIs.** Without that header the browser hides the detailed timings from Resource Timing, so the check prints `n/a`. The CORS preflight line still works. To enable the check, have your API send `Timing-Allow-Origin: <your page's origin>`.
+- **Headless by default.** In a visible window, Chromium slows down animation frames when the window is hidden, minimized or behind other windows. Caliper's watcher checks the output on every animation frame, so a slowed window would inflate the numbers. Headless runs aren't affected by window focus, and they work on servers and in CI. Use `--headed` to watch a flow, but keep the window visible while it runs.
+- **Chromium only.** Timings come from Chromium's network events.
+- **HTTP requests only.** Output delivered over a WebSocket isn't tied to any request. Such runs are reported as "AI request not identified", unless an unrelated HTTP request happens to be followed by more output changes.
+- **A reply that starts after a long gap with nothing open can be missed.** Caliper stops watching once every request has ended and the output has been quiet for `--settle-ms`. A page that renders a placeholder from one request and opens the reply stream only after a longer pause would end the run first. Raise `--settle-ms`, or use `--request`.
+- **Asking is checked on the first run only.** If run 1 is clear and a later run is ambiguous, that later run is still picked by timing without asking, and it can pick a different request. Tested: run 1 streams only the reply (6 of 6 changes, 100%); runs 2 and 3 also open a status stream with more tokens, and pick it (share 7 of 12, 58%, with the reply's bytes ≤ 250 ms before 11 of 12). Every run shows its share, so a low one can be spotted. If that happens, rerun with `--request`.
+- **An answer or `--request "METHOD /path"` matches the exact path.** If the AI request's path changes per run (`/chat/abc123/reply`), later runs won't match and are reported as not identified. After an answer, that line ends with `If its path changes per run, rerun with --request and a regex on the URL (e.g. --request "/chat/[^/]+/reply" for /chat/abc123/reply).` Use a regex with `--request` instead. Without an answer or `--request`, each run picks its own request, so server timings can still build a wildcard key from them.
+- **Two requests that both match `--request` or your answer can't be told apart.** Caliper doesn't pick one: that run is reported as not identified, with every match: `2 requests match --request "POST /generate": POST …/generate?kind=ping, POST …/generate. Caliper doesn't guess which one is the AI reply: rerun with a --request regex that matches only one.` Tested with `--request "METHOD /path"` and with a regex; after an answer it's the same check, not tested separately. The Stop, double-send and canary checks still use the first match.
+- **`auth.json` holds your session cookies.** Treat it like a password and don't commit it.
+- **A run whose page fails to load doesn't stop the audit.** It's reported as "page failed to load" and left out of the medians, and the summary says how many runs were used. If every run fails, Caliper prints "Inconclusive — page failed to load" and exits.
+- **Each failed load lists things to check, then "Rerun to try again."** The things to check are candidates for that kind of error, not a diagnosis. Three kinds have them so far:
+
+  ```txt
+  run 1 (cold) — page failed to load
+      page.goto: Timeout 4000ms exceeded.
+      things to check: your network connection · whether http://127.0.0.1:8080 is up · --timeout (now 4000 ms)
+      Rerun to try again.
+  ```
+
+  | Error | Things to check | How it's tested |
+  |---|---|---|
+  | `Timeout <n>ms exceeded` (Playwright's, i.e. `--timeout`) | your network connection · whether `<origin>` is up · `--timeout (now <ms>)` | reproduced on a local fixture |
+  | `net::ERR_CONNECTION_REFUSED` | whether `<origin>` is up · the port in the URL | reproduced on a local fixture |
+  | `net::ERR_TIMED_OUT` (Chromium's own network timeout) | your network connection · whether `<origin>` is up | **seen in a real run (Oct 29)**, not reproduced locally: unit-tested with that run's exact error line |
+
+  `--timeout` isn't listed for `net::ERR_TIMED_OUT`, because that timeout is Chromium's, not Caliper's. Any other error (for example `net::ERR_EMPTY_RESPONSE`) prints only `Rerun to try again.` Marked visits print the same lines under their `Server timings ? — marked visit <i> of <n>: page failed to load: …` line. The Stop, double-send and canary checks don't print these lines yet.

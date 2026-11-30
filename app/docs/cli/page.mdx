@@ -1,0 +1,25 @@
+export const metadata = { title: "Commands" };
+
+# Commands
+
+## `caliper login <url>`
+
+| Flag | Default | |
+|---|---|---|
+| `--auth <path>` | `auth.json` | Where to save the session. |
+
+A browser window opens. Log in by hand, then click **Resume** in the Playwright Inspector. The session (cookies and local storage) is saved to `auth.json` in the current directory.
+
+<Callout type="warning">
+
+**`auth.json` holds your session cookies.** Treat it like a password and don't commit it.
+
+</Callout>
+
+## `caliper audit <url>`
+
+Every flag, with its default, is in the [Flags reference](/docs/cli/flags).
+
+`--step` and `--measure` match accessible button names as case-insensitive regular expressions, so `"^(re)?generate$"` matches exactly "Generate" or "Regenerate". If a pattern matches more than one button, Caliper stops and asks you to make it more specific.
+
+If a button never shows up, see [When a button doesn't appear](/docs/cli/missing-button).

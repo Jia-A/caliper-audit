@@ -1,0 +1,33 @@
+export const metadata = { title: "Upgrading" };
+
+# Upgrading
+
+## Upgrading from 0.5.0
+
+These change where things appear in the output. Check them if a script reads Caliper's terminal output or the HTML report.
+
+- **The terminal verdict is followed by Advice.** When advice fires, the `verdict` lines end with `<n> things to look at ↓`, then come the `Advice — …` lines, then `report: …` (still the last line). With nothing to suggest: `Advice — nothing to suggest from this run's numbers.` before the report line. In 0.5.0 the report line came right after the verdict.
+- **The streaming `Fix:` line is gone** (`Fix: stream the response; users see the first word sooner, total time stays the same.`). What to do is in Advice, with the measured span.
+- **The "parts not labelled" line moved** from under the prompt sizes to Advice.
+- **HTML report:** Advice sits right under the Verdict; the Streaming section is gone (its Checks line links to Advice); the Request Map appears once, under the server bar, and no longer in Details.
+- **Server "Where to look":** the full hint for an app-named step that ended before the model call was sent has one more line saying so.
+
+## Upgrading from 0.4.0
+
+These change what an existing command does. Check them if you run Caliper in a script or CI, or read its output with a script.
+
+- **A report is written by default.** Every audit that finishes writes `caliper-report.html` in the current directory, and overwrites one that's already there (the last line says `wrote` or `overwrote`). Add `--no-report` to keep 0.4.0's behaviour, or `--report <path>` to write it elsewhere.
+- **Caliper can stop and ask on the first run.** When it isn't sure which request is the AI reply ([When it's not sure, it asks](/docs/cli/what-gets-measured#how-the-ai-request-is-detected)), it lists up to 3 candidates. In an interactive terminal it waits up to 2 minutes for a number. Without a terminal (CI, piped output) it stops at once, exit code 1, no report: `error: Too close to choose. Rerun with --request "…" or --request "…"`. An audit that finished under 0.4.0 can stop here. Pass `--request` to skip the question.
+- **Your answer is used for every later run.** The request you pick (method and path) is used for the later timed runs and the marked visits, as if you had passed `--request`.
+- **A tie on the first run is asked about** instead of being reported as "AI request not identified".
+- **2 or more matches is an error for that run.** When 2 or more requests match `--request` (or your answer) in a run, that run is "AI request not identified", listing every match. 0.4.0 used the first match. The Stop, double-send and canary checks still use the first match.
+- **A `--request` that matches nothing fails only that run.** The other runs go on, and the audit exits 0. In 0.4.0 the whole audit stopped.
+- **Renamed output lines.** Display only; the timings protocol and record fields are unchanged:
+  - `model: first chunk` → `server: first bytes sent`; `model: sent → first chunk` → `model call → first bytes sent`
+  - `request → first byte` → `browser: response headers received`; `first byte → done` → `headers → done`; `first byte → first paint` → `headers → first paint`
+  - clock check: `response headers within <n> ms of Resource Timing`
+  - pre-check: `token accepted (expected 400 on the test id caliper.precheck)`
+  - the chosen-request line adds `; <n> came before its first body byte` when some output changes came before the reply
+  - a `share:` line under every run's request, and `verdict` lines and "Where to look" after the summary
+  - in the server block, a `Request Map — what's inside each AI request (sizes only)` line above the prompt sizes
+- **One warm run isn't called a median.** With `--runs 2`: `cold <X> ms · warm <Y> ms (the one warm run) · worst <Z> ms`, and `the one warm run` in the done line, verdict and report. Two or more warm runs still say `median`.
