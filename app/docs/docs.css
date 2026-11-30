@@ -137,6 +137,7 @@
   .docs-menu { display: flex; align-items: center; gap: 8px; width: 100%; height: 46px; padding: 0 16px; font: inherit; font-size: 15px; color: var(--text); background: transparent; border: 0; cursor: pointer; text-align: left; }
   .docs-menu-current { margin-left: auto; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
   .docs-sidebar { display: none; }
+  .docs-side[data-open] { z-index: 35; } /* above the site header (z-index 20) */
   .docs-side[data-open] .docs-sidebar { display: block; position: fixed; z-index: 31; top: 0; left: 0; bottom: 0; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 32px; background: var(--bg); border-right: 1px solid var(--border); }
   .docs-side[data-open] .docs-scrim { display: block; position: fixed; inset: 0; z-index: 30; background: var(--scrim); }
   .docs-close { display: block; margin: 0 0 16px auto; padding: 6px 12px; font: inherit; font-size: 14px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
