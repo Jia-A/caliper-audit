@@ -1,0 +1,26 @@
+export const metadata = { title: "Reading the report" };
+
+# Reading the report
+
+<figure className="shot">
+  <a href="/report">
+    <img className="only-dark" src="/docs/report-dark.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: Quill's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
+    <img className="only-light" src="/docs/report-light.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: Quill's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
+  </a>
+  <figcaption>Quill's "generate a social post" button, Nov 14, 2026, caliper-ai 0.6.0. <a href="/report">The full report</a></figcaption>
+</figure>
+
+Every audit that finishes writes `caliper-report.html` in the current directory. The last terminal line says where, and whether it `wrote` a new file or `overwrote` one. `--report <path>` writes it elsewhere, and `--no-report` turns it off (passing both is an error). When the audit ends early, the last line says why there's no report: `no report written: every run failed to load`, or `no report written: the audit stopped on the error below`. That covers every stop once the flags are read: a flag check, a missing `--auth` file, a bad `--stop` pattern, Chromium not installed, or an error during the runs. A command line Caliper can't parse at all (an unknown flag, no URL) prints the usage instead. With `--no-report` there's no report line. The report is one self-contained file and works offline. From top to bottom:
+
+1. **Verdict.** Two plain sentences, only from measured numbers: `People waited a median of <X> ms for the first word (<n> warm runs).`, or with one warm run (`--runs 2`) `People waited <X> ms for the first word in the one warm run.`, then one line per side. For example, `In the browser: <top hint> — <R>× its limit, in <k> of <n> warm runs.` and, with `--server-timings`, `Inside the server: <top hint> — <R>× its limit, in <k> of <n> marked visits.` A side with no hint says `nothing over its limit.` The two sides are never merged or compared. The terminal prints the same lines under `verdict`, after the summary. When any advice fires, the verdict ends with `<n> things to look at ↓`, a link to it.
+2. **Advice**, right under the verdict ([Advice](/docs/cli/what-gets-measured#advice)): one bold line per item with its measured number, and what to do, the caveats and the basis folded under "why". Or `Nothing to suggest from this run's numbers.`
+3. **One bar per side.**
+   - **Browser:** the warm run nearest the median total, its segments in order. With an odd number of warm runs, that's the median run.
+   - **Server:** the marked visit nearest the median "server: first bytes sent", its spans from arrival to first bytes sent, or to the model's first chunk when that came later (an AI SDK app sends its envelope first). Tested with `npm run test:hints`. Spans that overlap or nest go on separate rows, never stacked. Under it, the Request Map (the prompt sizes table) when the server recorded one. It's shown only here, not again in Details.
+   With one warm run or one marked visit, the caption says `the one warm run` or `the one visit`. Nothing measured once is called a median, in the report or the terminal: the summary line reads `cold <X> ms · warm <Y> ms (the one warm run) · worst <Z> ms`, the done line `done: <X> ms · streaming span <Y> ms (the one warm run)`, and the tile `The one warm run`.
+   Each segment shows its name and ms. A segment over its limit is drawn in a warning colour with a hatch and labelled "over". A key under the bar repeats every segment in words (`… — 311 ms — over its 100 ms limit`). Time no segment explains is drawn as "unattributed" and is never "over".
+4. **Where to look.** The hints for that side ([Where to look](/docs/cli/what-gets-measured#where-to-look)), right under its bar.
+5. **Checks.** The summary block, one line per check, and the sections for Stop, double-send, canary and CSP. Streaming has no section of its own: its line says ✓ or ✗ with the span, and when it doesn't stream it links to that item in Advice.
+6. **Details**, collapsed: the cold, median and worst tiles, the timeline per run, the Data table (one row per segment, one column per run, so it fits a narrow screen and scrolls inside its own box if it doesn't), request matching with the clock check, "Before the reply", and the server marks table with its run details.
+
+It follows the system's light or dark theme, and the layout works down to phone width. Tested with `npm run test:hints` (unit), and with `npm run test:marked` and `npm run test:auth` (end to end).
