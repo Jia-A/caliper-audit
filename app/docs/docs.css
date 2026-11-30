@@ -22,6 +22,14 @@
 .docs-nav a:hover { color: var(--text); background: var(--surface); }
 .docs-nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); font-weight: 650; }
 
+/* on this page */
+.docs-toc { position: sticky; top: var(--top); max-height: calc(100vh - var(--top)); overflow-y: auto; padding: 40px 0; }
+.toc-title { margin: 0 0 10px; font-size: 13px; font-weight: 650; color: var(--text); }
+.toc li a { display: block; padding: 4px 0 4px 12px; border-left: 2px solid var(--border); font-size: 13.5px; line-height: 1.4; color: var(--muted); text-decoration: none; }
+.toc li.sub a { padding-left: 24px; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current="location"] { color: var(--link); border-left-color: var(--accent); }
+
 /* breadcrumbs, edit link, prev / next */
 .crumbs ol { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; color: var(--muted); }
 .crumbs li + li::before { content: "/"; margin-right: 8px; color: var(--border); }

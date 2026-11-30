@@ -4,11 +4,13 @@
 import { DOCS_REPO, docsSourcePath, findDocsPage } from "../../../lib/docs-nav.js";
 import Sidebar from "./sidebar.js";
 import SidebarDrawer from "./sidebar-drawer.js";
+import Toc from "./toc.js";
 
-export default function DocsPage({ href, children }) {
+export default function DocsPage({ href, toc, children }) {
   const found = findDocsPage(href);
   if (!found) throw new Error(`${href} has a page.mdx but isn't listed in lib/docs-nav.js`);
   const { page, section, prev, next } = found;
+  const items = JSON.parse(toc);
 
   return (
     <div className="docs-grid">
@@ -41,7 +43,7 @@ export default function DocsPage({ href, children }) {
         </nav>
       </main>
 
-      <div className="docs-toc" />
+      <div className="docs-toc">{items.length > 0 && <Toc items={items} />}</div>
     </div>
   );
 }
