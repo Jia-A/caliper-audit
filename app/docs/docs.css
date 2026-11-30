@@ -77,6 +77,42 @@
 .table-wrap td { padding: 9px 12px; border-top: 1px solid var(--border); vertical-align: top; }
 .table-wrap td:first-child { min-width: 9em; }
 
+/* code blocks: shiki's css-variables theme, mapped to theme.css colours (dark first) */
+.docs {
+  --shiki-foreground: var(--text);
+  --shiki-background: var(--surface);
+  --shiki-token-comment: var(--muted);
+  --shiki-token-punctuation: var(--muted);
+  --shiki-token-keyword: var(--accent);
+  --shiki-token-string: var(--seg-paint);
+  --shiki-token-string-expression: var(--seg-paint);
+  --shiki-token-function: var(--src-app);
+  --shiki-token-constant: var(--over);
+  --shiki-token-parameter: var(--src-user);
+  --shiki-token-link: var(--link);
+}
+/* Light: the colours that read below 4.5:1 on white (seg-paint, over, src-user) give way to
+   other theme.css colours that don't. */
+[data-theme="light"] .docs {
+  --shiki-token-keyword: var(--text);
+  --shiki-token-string: var(--accent);
+  --shiki-token-string-expression: var(--accent);
+  --shiki-token-constant: var(--src-app);
+  --shiki-token-parameter: var(--text);
+}
+.code { margin: 0 0 20px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.code figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.code .copy { font: 600 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; }
+.code .copy:hover { border-color: var(--muted); }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; tab-size: 2; }
+.code pre code { font-family: inherit; }
+
+/* callouts */
+.callout { margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.callout.warning { border-left-color: var(--over); }
+.callout-title { margin: 0 0 4px !important; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.callout > :last-child { margin-bottom: 0; }
+
 /* 404 */
 .docs-404 { padding: 72px 0 96px; max-width: 640px; }
 .docs-404 p { color: var(--muted); }
