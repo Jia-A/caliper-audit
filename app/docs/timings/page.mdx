@@ -49,21 +49,6 @@ What Caliper then shows, from a real report:
 
 ## What the browser sees, and what this adds
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant S as Your server
-    participant D as Database
-    participant M as Model
-    B->>S: request (the click)
-    rect rgba(156, 195, 164, 0.18)
-    Note over S,M: The browser can't see this part. caliper-timings marks it.
-    S->>D: query (dbStart)
-    D-->>S: rows (dbEnd)
-    S->>M: model call (modelCallSent)
-    M-->>S: first chunk (modelFirstChunk)
-    end
-    S-->>B: first bytes sent (firstChunk)
-```
+<SequenceDiagram />
 
 <sub>The browser sees one wait; caliper-timings splits it. With the AI SDK, the first bytes go out earlier, as its `{"type":"start"}` envelope, which is why `modelFirstChunk` is marked separately.</sub>
