@@ -12,3 +12,11 @@
   .site-top nav { gap: 14px; }
   .site-top nav a { font-size: 14px; }
 }
+/* The footer (site-footer.js), on the landing page and the docs. Self-contained, so it looks the
+   same outside the landing page; ".foot .wrap a" outranks the landing page's ".lp a". */
+.foot { border-top: 1px solid var(--border); padding: 28px 0 44px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.foot .wrap { box-sizing: border-box; max-width: 1120px; margin: 0 auto; padding: 0 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.foot .wrap a { color: var(--text); }
+.foot .brand { font-weight: 750; font-size: 18px; color: var(--text); letter-spacing: -0.01em; }
+.foot .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.foot .fine { flex-basis: 100%; font-size: 12px; }
