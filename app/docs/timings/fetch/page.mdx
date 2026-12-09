@@ -29,6 +29,7 @@ export default {
 
 - **`handle(request, { token, store })`** answers `GET /__caliper/timings/:id` in SPEC.md's check order, with the same JSON bodies and `cache-control: no-store` as the Node adapter. For any other request it returns `null`. With no token (unset or empty) it returns `null` for every request, so your own 404 answers.
 - **`start(request, { token, store, defer })`** returns a `CaliperRun` only when the request carries a valid `x-caliper-run` and the right `x-caliper-token`. Otherwise it returns `null`, and the request runs unmarked. Marks are measured from this call. `defer` keeps a save alive after the response is returned (`ctx.waitUntil` on Workers); without it, the save still runs.
+- **More `start()` options:** `autoMarks`, `aiHosts` and `asyncLocalStorage` time every outgoing `fetch()` (see [Auto-marks](/docs/timings/auto-marks)). `requestSignal: true` confirms client-disconnect detection on Workers (see [Client disconnect](/docs/timings/client-disconnect)).
 - **`finish(run, response)`** notes the response's status and returns the same `Response`. A stream passed through `run.watchFirstChunk(stream)` is saved at its first chunk with bytes, with `firstChunk` marked then; any other reply is saved by `finish`, without `firstChunk`.
 - **Never throws.** `start()` returns `null` if anything inside it fails, `finish()` returns the response whatever happens, and a store failure on the endpoint answers 500.
 - On Workers, `MemoryStore` lives in one isolate only, so Caliper's read can miss the record. Use a shared store there.

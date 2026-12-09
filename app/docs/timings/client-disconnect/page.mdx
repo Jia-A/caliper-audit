@@ -1,0 +1,81 @@
+export const metadata = { title: "Client disconnect" };
+
+# Client disconnect (`clientGone`)
+
+When the client leaves before the response finished (Stop clicked, tab closed), the record says when the server noticed and how. Caliper's [Ghost Tokens](/docs/cli/ghost-tokens) uses this to tell whether the AI call stopped too.
+
+| Field | |
+|---|---|
+| `clientGone` | When the server **noticed** the client had left: ms since the request reached the route, like marks. That can be after the client left. |
+| `goneVia` | How it was detected (below). |
+| `goneSignals` | Fetch adapter only: each signal's own time, `{ "requestSignal": 1536, "responseCancelled": 1531 }`. Either may be absent. `clientGone` is the earlier of the two, and `goneVia` names that one. |
+
+The fields are left out when the client didn't leave, or when leaving couldn't be detected.
+
+## Turn it on
+
+There's nothing to turn on. It's recorded for every marked request, not only with autoMarks, and a record saved before the disconnect is saved again.
+
+- **Node adapter:** works as is.
+- **Fetch adapter:** needs `request.signal`. For the second signal, pass the reply through `run.watchFirstChunk(stream)`.
+- **Cloudflare Workers:** `request.signal` only fires with a compatibility date of 2026-11-17 or later, or the `enable_request_signal` flag. Code can't check that from inside, so a Workers record with no `clientGone` says detection wasn't confirmed. Once the flag is on, pass `requestSignal: true` to `start()` to confirm it:
+
+```js
+const run = await start(request, { token: env.CALIPER_TOKEN, store, defer: (p) => ctx.waitUntil(p), requestSignal: true });
+```
+
+## The signals
+
+| `goneVia` | Adapter | What it means |
+|---|---|---|
+| `"response closed before it finished (node:http)"` | Node | The response closed before everything was written out. |
+| `"request.signal abort"` | fetch | The incoming request's signal fired. It counts only before `finish()` returned the response, or while a reply passed through `watchFirstChunk` was still streaming. |
+| `"response cancelled"` | fetch | The runtime cancelled a reply passed through `watchFirstChunk` before it ended. |
+
+`"response cancelled"` is noted before the cancel reaches the reply's source. So an AI body piped straight through is still open at `clientGone`.
+
+**An abort after any other body was returned isn't counted.** The server can't see when that body finished, and some runtimes abort the signal after every normal finish. `problems` then says `request.signal aborted after the response was returned; not counted (Caliper can't see when that body finished)`.
+
+## What each runtime did
+
+Each line below is from a real run. None of these runs was on a deployed app.
+
+| Runtime | What was seen |
+|---|---|
+| Next.js 16.5.0 (`next start`), AI SDK `streamText`, local mock provider | `request.signal` fired 1–17 ms after `firstChunk` (4 runs). Next.js 16 aborts it with an error named `ResponseAborted`. |
+| Cloudflare Workers (`wrangler dev` 4.172.1, local, `nodejs_als`, compatibility date 2026-11-17), Gemini streamed by `fetch` | In 8 of 8 Stop or leave runs, the runtime cancelled the piped Gemini body 0–5 ms before `request.signal` fired. That happened both on a route that passed `request.signal` to the call and on one that didn't. |
+| Deno | Its legacy abort fires after every normal finish. That's why an abort after a returned body isn't counted. |
+| No `request.signal` | No `clientGone`. `problems` says `can't detect client disconnect on this runtime`. |
+
+## With autoMarks: what the AI call did after
+
+With [autoMarks](/docs/timings/auto-marks), each AI call whose body was still open at `clientGone` gets these fields:
+
+- `bytesAtGone`: the bytes the app had read by then.
+- `bytesAfterGone`: the bytes read after the client left. Set when the body finishes, is cancelled or fails.
+- `endAfterGoneMs`: how long after `clientGone` the body stopped. Set at the same time.
+- `textCharsAfterGone`: characters of answer text after the client left, for an event stream.
+
+A call stopped by its own signal is `error: "aborted"`, whether or not the error is an `AbortError`.
+
+## Example output
+
+On the Next.js 16.5.0 run above (local mock provider, the client leaving after the first chunk):
+
+| Route | Result |
+|---|---|
+| Passed the signal on as `abortSignal` | `error: "aborted"`, 0 bytes after, stopped 2 ms after `clientGone`. The mock saw its connection closed after 2 of 10 writes. |
+| Didn't pass the signal on | The provider sent 1101 more bytes over ~800 ms. |
+
+In Caliper's Ghost Tokens block, from a local test app with the Node adapter (`npm run test:ghost`, run 2026-12-09 with the caliper-ai 0.7.0 pre-release, on Node 22.22 and an Apple M2):
+
+```txt
+      · server: the client left 765 ms after the request arrived (response closed before it finished (node:http)) (measured)
+      · 1534 bytes from the provider after the client left (measured)
+```
+
+## Known limits
+
+- **`clientGone` is when the server noticed,** not when the client left.
+- **Cloudflare Workers ran locally only:** `wrangler dev` 4.172.1, `nodejs_als`, compatibility date 2026-11-17. It wasn't deployed, and it wasn't run with `nodejs_compat`. In that run, the runtime cancelled the piped body on both routes, so it couldn't tell a route that passes the signal from one that doesn't. A route that reads the model's body itself, instead of piping it through, wasn't tested.
+- **Tested** with `npm test` (`test/disconnect.test.ts`), plus the single runs above.
