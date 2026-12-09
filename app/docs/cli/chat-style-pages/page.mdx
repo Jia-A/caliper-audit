@@ -20,4 +20,17 @@ Caliper types the prompt into `--input` (or the page's only text box), then send
 - **Placeholders don't count.** The first word is the container's first new text at or after the chosen AI request's first body byte, the same rule as the double-send check uses. Changes before that, such as a "Thinking…" bubble or a typing indicator, are printed as pre-reply changes and shown in the report's "Before the reply" table. They are never timed.
 - **Done** is the same settle window as for other runs, applied to the container.
 
-Each run prints `first word shows` with the text that was timed as the first word (the report's "Before the reply" table has it too), so you can check it's your reply. It also prints `send → first body byte`: the first chunk of the response body on the wire. The breakdown's `browser: response headers received` is when the response headers arrived, which for a stream can be earlier. `--stop`, `--double` and `--canary` can't be combined with `--input` yet.
+Each run prints `first word shows` with the text that was timed as the first word (the report's "Before the reply" table has it too), so you can check it's your reply. It also prints `send → first body byte`: the first chunk of the response body on the wire. The breakdown's `browser: response headers received` is when the response headers arrived, which for a stream can be earlier.
+
+## Stop and Ghost Tokens on chat runs
+
+`--stop` and [`--ghost-tokens`](/docs/cli/ghost-tokens) work with `--prompt` / `--input`. Both extra runs start the way the timed runs do: a click run clicks `--measure`, and a chat run types and sends the prompt. On a chat run, their first word is the first output change after the AI response's first body byte, so a "Thinking…" placeholder shown before the reply doesn't count. The Stop check waits on the same settle window as the timed runs.
+
+```sh
+caliper audit https://your-app.example.com/chat --input "#msg" --prompt "hello" --output "#messages" \
+  --stop "^stop$" --ghost-tokens
+```
+
+**`--double` and `--canary` don't work with `--input` yet.** Passing `--double`, `--canary` or `--canary-input` on a chat run is an error before any run, for example `audit: --double can't be combined with --input yet.`
+
+Tested with `npm run test:ghost`, on a chat page with a placeholder and a Stop button. The Stop check passes, and Ghost Tokens scores poor when the route ignores the abort and good when it forwards it.
