@@ -4,7 +4,8 @@ export const metadata = { title: "Core API" };
 
 The core works in any runtime with Web Streams and `crypto.subtle`. It exports:
 
-- `CaliperRun`, with `mark`, `prompt`, `save`, and `watchFirstChunk(stream)` for frameworks that return a `ReadableStream`;
+- `CaliperRun`, with `mark`, `prompt`, `save`, `watchFirstChunk(stream)` for frameworks that return a `ReadableStream`, and `track(fn)` for [autoMarks](/docs/timings/auto-marks);
+- `uninstallAutoMarks()` and `AI_HOSTS`, the built-in list of AI provider hosts;
 - `MemoryStore` and the `TimingStore` interface;
 - `tokenMatches`, `isValidRunId`, `isValidMarkName`, `isValidRole`;
 - the header and path constants;

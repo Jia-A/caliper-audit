@@ -1,0 +1,119 @@
+export const metadata = { title: "Auto-marks" };
+
+# Auto-marks (`autoMarks: true`)
+
+With `autoMarks: true`, caliper-timings times every outgoing `fetch()` a marked request makes, with no `run.mark()` calls of your own. Caliper's [Pre-Flight Time](/docs/cli/pre-flight) and [Ghost Tokens](/docs/cli/ghost-tokens) read these calls.
+
+It's off by default. With no `CALIPER_TOKEN` nothing changes, and `globalThis.fetch` is patched (once) only when the first request passes the token check.
+
+## Turn it on
+
+Pass `autoMarks: true`, then wrap the route's work in `run.track()`. A call belongs to the run whose `run.track(fn)` it starts inside (AsyncLocalStorage).
+
+### Node (`node:http`)
+
+```js
+import { createServer } from "node:http";
+import { createTimings, MemoryStore } from "caliper-timings/node";
+
+const timings = createTimings({ token: process.env.CALIPER_TOKEN, store: new MemoryStore(), autoMarks: true });
+
+createServer(async (req, res) => {
+  if (await timings.handle(req, res)) return;
+
+  if (req.method === "POST" && req.url === "/api/generate") {
+    const run = await timings.start(req, res); // null unless this request is marked
+    const route = async () => {
+      // … your route's work: every fetch() started in here is recorded
+    };
+    await (run ? run.track(route) : route());
+    return;
+  }
+}).listen(8787);
+```
+
+The Node adapter finds AsyncLocalStorage itself. Its options are `createTimings({ ..., autoMarks: true, aiHosts })`.
+
+### Fetch adapter and Cloudflare Workers
+
+```js
+import { AsyncLocalStorage } from "node:async_hooks";
+import { finish, start } from "caliper-timings/workers";
+
+const run = await start(request, {
+  token: env.CALIPER_TOKEN,
+  store,
+  defer: (p) => ctx.waitUntil(p),
+  autoMarks: true,
+  asyncLocalStorage: AsyncLocalStorage,
+});
+
+const call = () => fetch(MODEL_URL, { method: "POST", headers, body, signal: request.signal });
+const upstream = await (run ? run.track(call) : call());
+```
+
+```jsonc
+// wrangler.jsonc: AsyncLocalStorage for caliper-timings' autoMarks
+"compatibility_flags": ["nodejs_als"]
+```
+
+The fetch adapter's options are `start(request, { ..., autoMarks: true, aiHosts, asyncLocalStorage })`. `asyncLocalStorage` defaults to `globalThis.AsyncLocalStorage` where the runtime has one. On Workers, enable `nodejs_als` or `nodejs_compat` and pass it as above.
+
+- **`aiHosts`** adds hosts to the built-in list of AI providers (see below).
+- **`uninstallAutoMarks()`** puts the original `fetch` back. If something replaced `globalThis.fetch` after Caliper did, it leaves that in place and returns `false`.
+
+<Callout title="Planned, not built">
+
+A `withTimings(handler)` wrapper that calls `start()` and `run.track()` for you, so turning on autoMarks needs no change to the route.
+
+</Callout>
+
+## What gets timed
+
+Every outgoing `fetch()` started inside `run.track()`, in the order they started, at most 100 per request. Each call goes in the record's `calls` field ([SPEC: Calls](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md#calls)):
+
+```jsonc
+{ "n": 1, "method": "POST", "host": "api.openai.com", "path": "/v1/chat/completions", "ai": true,
+  "start": 8, "headers": 60, "status": 200, "bodyTracked": true, "bytes": 1429, "end": 433 }
+```
+
+| Field | |
+|---|---|
+| `method`, `host`, `path` | `host` is the name and port. `path` has no query string or fragment, and a segment that looks like a secret is `:redacted`. |
+| `ai` | `true` when the host is on the built-in list (`api.openai.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`, `openrouter.ai`, `api.groq.com`, `api.mistral.ai`, `api.together.xyz`) or in your `aiHosts`. A hint, not proof that the call went to a model. |
+| `start`, `headers`, `status` | ms since the request reached the route: the call was made, and its response headers arrived. |
+| `end`, `cancelled`, `error`, `errorAt` | How it stopped. `error` is `"request failed"`, `"body failed"` or `"aborted"`. A time is absent when the call never got that far; it's never estimated. |
+| `bodyTracked`, `bytes` | **Only for AI calls.** `bytes` is what your app has read so far, after decompression. |
+| `format`, `usage`, `textChars` | AI calls whose body is an event stream: the provider format, the provider's `usage` (`inputTokens`, `outputTokens`, when sent) and how many characters of answer text arrived. Numbers only: the text is measured and dropped at once. |
+
+Each call also sets `call<n>Start` / `call<n>End`, and for an AI call `call<n>BodyStart` / `call<n>BodyEnd`, so the report shows them as spans.
+
+**Your app is unchanged.** It gets the same `Response` object or the same error the real `fetch` gave. An AI call's body is read only as your app reads it. `clone()`, `bodyUsed` and BYOB readers answer as untracked. A response that can't be wrapped is returned untouched, with `bodyTracked: false`. Anything Caliper's part throws leaves the call as if Caliper weren't installed. The Upstash store's own calls bypass it.
+
+## Example output
+
+"Inside the server" names each call by method, host and path. This example is from a local test app (`npm run test:preflight`, 2 marked visits) that makes 3 calls before its AI call. It was run 2026-12-09 with the caliper-ai 0.7.0 pre-release, on Node 22.22 and an Apple M2:
+
+```txt
+  spans
+    call1 GET 127.0.0.1:56536/flags    403   405   min 403 · median 404 · max 405 ms   (call1Start → call1End)
+    call2 GET 127.0.0.1:56536/api/session   152   153   min 152 · median 153 · max 153 ms   (call2Start → call2End)
+    call3 GET 127.0.0.1:56536/v1/profile   251   251   min 251 · median 251 · max 251 ms   (call3Start → call3End)
+    call4 POST localhost:56537/v1/chat/completions    57    54   min 54 · median 56 · max 57 ms   (call4Start → call4End)
+    call4Body POST localhost:56537/v1/chat/completions body   460   461   min 460 · median 461 · max 461 ms   (call4BodyStart → call4BodyEnd)
+```
+
+Here `localhost` was passed in `aiHosts`, so `call4` is the AI call and the only one with a body span. When a call's host or path differs between visits, its name reads "(varies by visit)".
+
+## Known limits
+
+- **Only `fetch()`.** Not `pg`, Prisma, `node:http` or raw sockets.
+- **Platform bindings aren't `fetch()` calls,** so they aren't recorded yet. For example, Workers AI's `env.AI.run()` (checked: it never passes through `globalThis.fetch`), service bindings, D1 and KV. Pre-Flight Time and Ghost Tokens then say no AI call was found.
+- **`run.mark()` can't flag the AI call.** It records plain marks only, so a manually marked model call doesn't count as the AI call.
+- **Without AsyncLocalStorage nothing is recorded,** and `problems` says `autoMarks off: AsyncLocalStorage isn't available here (pass asyncLocalStorage, or on Workers enable nodejs_als)`.
+- **A call started outside `track()` isn't recorded,** for example from a stream callback that runs outside it. A call started inside `track()` belongs to that run, including from timers it set.
+- **Only AI calls' bodies are tracked.** `bytes` are after decompression, not bytes on the wire.
+- **Token numbers come from the providers' documented event shapes.** Only Gemini's was checked against the real provider (`gemini-3.5-flash-lite`, 2026-12-09). A format Caliper doesn't know is `unknown`: bytes only. An event over 1 MB stops the count for that call, with a `problems` line.
+- **Redaction misses a lower-case-only token under 32 characters,** such as a 25-character lower-case API key. It can't be told apart from an id like a cuid.
+- **More saves per marked request:** every ≤ 250 ms while calls change, and once more when the response ends.
+- **Tested** with `npm test` (local servers only), and once on Next.js 16.5.0 (`next start`, Node runtime) with the AI SDK 5.0.295's `streamText` and `@ai-sdk/openai` 2.0.145 against a mock OpenAI-compatible server. Next's own fetch patch was in place, and Caliper's wrapped it. Next.js patching `fetch` after Caliper hasn't been tested.
