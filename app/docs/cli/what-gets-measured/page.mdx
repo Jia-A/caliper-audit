@@ -87,7 +87,9 @@ Within each list, the segment furthest over its own limit (median ÷ limit) come
 | headers → first paint, headers → done | [Streams API (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/Streams_API) |
 | done → first paint | [Optimize INP](https://web.dev/articles/optimize-inp) |
 
-The browser share is each run's own share of its total, then the median. The server share is of the time to "server: first bytes sent", and when that wasn't recorded, the hint says there's no share. "unattributed" is never hinted. With one value, the hint says "300 ms" rather than "median 300 ms".
+The browser share is each run's own share of its total, then the median. The server share is of the time to "server: first bytes sent", and when that wasn't recorded, the hint says there's no share.
+
+**Server spans are clipped at first bytes** in everything about the time to first bytes: "Where to look — server", the verdict, the shares and the server timeline. Work after first bytes counts 0 there, so a share can't go over 100%. A span cut this way reads `… (up to first bytes)`. The "Inside the server" table still shows its full length. This was found on a real run: autoMarks' `call1Body` (the AI call's streamed body, mostly after first bytes) was ranked first, at 174% of the time to first bytes. Tested with `npm run test:hints`. "unattributed" is never hinted. With one value, the hint says "300 ms" rather than "median 300 ms".
 
 The browser list follows the browser summary in the terminal. The server list follows the "Inside the server" block. In the HTML report, each list sits under its side's bar, in that side's own section.
 
