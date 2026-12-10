@@ -2,6 +2,17 @@ export const metadata = { title: "Upgrading" };
 
 # Upgrading
 
+## Upgrading to 0.7.0
+
+These change what the output contains. Check them if a script reads Caliper's terminal output or the HTML report.
+
+- **A `pre-flight` block on every audit,** with a `pre-flight` line in the summary and a "Pre-Flight Time" section in the report. Without `--server-timings` it's N/A, and the browser's part is still shown. See [Pre-Flight Time](/docs/cli/pre-flight).
+- **A `fingerprint` block after the checks,** and a "Fingerprint" section in the report. It's a description with no pass or fail, and it isn't in the Checks list. See [Fingerprint](/docs/cli/fingerprint).
+- **Server spans are clipped at first bytes** in "Where to look — server", the verdict, the shares and the server timeline. A span cut this way reads `… (up to first bytes)`, and a share can't go over 100%. The "Inside the server" table still shows full lengths. See [Where to look](/docs/cli/what-gets-measured#where-to-look).
+- **"Inside the server" names each autoMarks call** with its method, host and path, for example `call2 GET api.example.com/v1/me`, or "(varies by visit)".
+- **`--stop` now works on chat runs** (`--prompt` / `--input`). Before, it was an error there. `--double` and `--canary` still are. See [Chat-style pages](/docs/cli/chat-style-pages#stop-and-ghost-tokens-on-chat-runs).
+- **New flags:** `--ghost-tokens`, `--price-in`, `--price-out`, `--currency`, `--shape` and `--repo`. See the [Flags reference](/docs/cli/flags).
+
 ## Upgrading from 0.5.0
 
 These change where things appear in the output. Check them if a script reads Caliper's terminal output or the HTML report.

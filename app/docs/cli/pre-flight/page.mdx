@@ -1,0 +1,93 @@
+export const metadata = { title: "Pre-Flight Time" };
+
+# Pre-Flight Time
+
+The time from the click (or send) to the moment the AI call starts. It's shown on every audit as a `pre-flight` block, a summary line and a report section (Measured → Things to check → Fix → Read more → re-test). It's not the CORS preflight.
+
+| Part | From → to | Source |
+|---|---|---|
+| Browser's part | click → AI request sent | measured, in the browser |
+| Server's part | request arrived → the first `ai: true` call started | measured, from the marked visits' records |
+| Network | between the two | **can't be split.** It's shown beside the total as "plus up to R ms on the network (both ways, not split)" and is **never added in**. |
+
+## Turn it on
+
+The browser's part is always shown. The server's part needs [`--server-timings`](/docs/cli/marked-visit) and caliper-timings with [`autoMarks: true`](/docs/timings/auto-marks) on the server:
+
+```sh
+CALIPER_TOKEN=… caliper audit https://your-app.example.com --measure "^(re)?generate$" --output textarea \
+  --server-timings https://your-app.example.com --repo ./my-app
+```
+
+- **`--repo <path>`** is the local project to search for code pointers. The default is the current folder. It's a read-only text search that skips `node_modules`, `.next`, `dist`, `build` and `.git`. `--repo` needs `--server-timings`.
+
+## What filled the server's part
+
+Every call (autoMarks) and manual mark span that started before the AI call is listed, slowest first. Each one shows its method, host and path, its time and its share of the time to first word, as medians over the marked visits. A plain call's time runs until its response headers.
+
+- **Overlapping calls are merged, never added up.** "time with some outgoing call" is the union of the calls' times. The calls are drawn on a timeline from the median visit.
+- **Idle time:** the time with no outgoing call is shown on its own line, as the server's own work (code, database clients that don't use `fetch`, reading responses).
+- **Code pointers:** for the 3 slowest calls, where their host or path appears in `--repo`, as `likely made here (text search): file:line` (up to 3 each), or "no match".
+
+**Things to check** come from the evidence only. They're things to check, never the cause:
+
+- Calls that ran one after another. If they're independent, they could run in parallel (read more: MDN `Promise.all`).
+- A call that looks like an auth/session check, in every visit or not.
+- A call that looks like a database call.
+- Most of the server's part with no outgoing call: add `run.mark()` spans to see inside it.
+
+"Looks like" matches whole path segments, host labels and mark-name words only, never substrings: `/api/messages` isn't an auth call.
+
+**Scale (provisional, not yet calibrated on real apps):** good up to 300 ms (`PREFLIGHT_GOOD_MS`), poor over 1000 ms (`PREFLIGHT_POOR_MS`), needs work in between.
+
+## Example output
+
+This is from a local test app (`npm run test:preflight`, 2 marked visits), run 2026-12-09 with the caliper-ai 0.7.0 pre-release, on Node 22.22 and an Apple M2. Before its AI call, the route starts `/flags` (400 ms) without waiting for it, calls `/api/session` (150 ms) and then `/v1/profile` (250 ms), and then does 100 ms of its own work. The re-test line is trimmed (`…`):
+
+```txt
+pre-flight check
+    needs work — Pre-Flight Time 509 ms (87% of the time to first word) · slowest before the AI call: GET 127.0.0.1:56536/flags 404 ms
+      · browser: click → AI request sent: 3 ms (measured)
+      · server: request arrived → AI call started: 506 ms (measured)
+      · Pre-Flight Time: 509 ms (browser + server), 87% of the time to first word (582 ms); median of 2 marked visits (calculated)
+      · plus up to 5 ms on the network (both ways, not split) (calculated)
+      · time with some outgoing call: 404 ms of 504 ms (calls overlap: not added up) (calculated)
+      · time with no outgoing call: 100 ms — the server's own work (code, database clients that don't use fetch, reading responses) (calculated)
+      · the timeline and the gaps are marked visit 1's (the median Pre-Flight Time)
+    before the AI call, slowest first (measured; share of the time to first word):
+         404 ms   69%  GET 127.0.0.1:56536/flags  (2 visits)
+                likely made here (text search): route.js:3
+         251 ms   43%  GET 127.0.0.1:56536/v1/profile  (2 visits)
+                likely made here (text search): route.js:5
+         153 ms   26%  GET 127.0.0.1:56536/api/session  (2 visits)
+                likely made here (text search): route.js:4
+    timeline, marked visit 1 (0 → AI call at 504 ms):
+      |████████████████████████████████        | GET 127.0.0.1:56536/flags
+      |████████████                            | GET 127.0.0.1:56536/api/session
+      |            ████████████████████        | GET 127.0.0.1:56536/v1/profile
+    things to check:
+      - GET 127.0.0.1:56536/api/session then GET 127.0.0.1:56536/v1/profile ran one after another: if they don't depend on each other, they could run in parallel (Promise.all).
+      - GET 127.0.0.1:56536/api/session looks like an auth/session check (path segment "session") and ran before the AI call in every marked visit (2 of 2): could its result be cached for the conversation?
+    Fix: start independent calls together (Promise.all) instead of one after another.
+    read more: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all
+    re-test: caliper audit 'http://127.0.0.1:56538/pf?mode=ai' --measure Generate --output '#out' … --server-timings http://127.0.0.1:56538 --server-runs 2 --repo …
+```
+
+The three calls add up to 808 ms, but they covered 404 ms of the 504 ms because they overlap. The other 100 ms is the route's own work.
+
+## When it's N/A
+
+The score is N/A, with the reason, when the server's part can't be measured:
+
+| Case | What it says |
+|---|---|
+| No `--server-timings` | `N/A — when the AI call starts can't be seen without caliper-timings (--server-timings)`. The browser's part is still shown: `browser: click → request sent: 1 ms (measured)`, `browser: request sent → first byte: 560 ms (measured)`. |
+| No marked visit succeeded | `N/A —` and the reason. |
+| The record has no AI call | `N/A — no AI call in the server record (needs autoMarks: true, with the model's host as an AI host). If your AI call uses a platform binding instead of fetch, auto-marks can't see it yet.` |
+
+## Known limits
+
+- **A plain call's time ends at its response headers.** Its body isn't tracked, so the time with no outgoing call includes reading those bodies.
+- **Code pointers find literal hosts and paths only,** not URLs built from env vars or SDKs. A pointer means "likely made here", not proof.
+- **Needs the AI call to be a `fetch()`.** A platform binding such as Workers AI's `env.AI` isn't seen yet. See [Auto-marks](/docs/timings/auto-marks#known-limits).
+- **Not run on a real app.** The scale isn't calibrated.

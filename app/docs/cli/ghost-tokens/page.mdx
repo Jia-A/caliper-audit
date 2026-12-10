@@ -1,0 +1,121 @@
+export const metadata = { title: "Ghost Tokens" };
+
+# Ghost Tokens (`--ghost-tokens`)
+
+Ghost tokens are the AI output generated after the user hit Stop or left the page: tokens you pay for that nobody reads. This check measures them with two extra runs and no injection:
+
+- **Stop:** the `--stop` run, shared with the [Stop check](/docs/cli/checks#stop---stop). It needs `--stop`. Without it, that part is skipped.
+- **Left the page (navigated away):** a walk-away run that sends the tab to `about:blank` 500 ms after the first word.
+
+## Turn it on
+
+```sh
+CALIPER_TOKEN=… caliper audit https://your-app.example.com --measure "^(re)?generate$" --output textarea \
+  --stop "^stop$" --ghost-tokens --server-timings https://your-app.example.com \
+  --price-out 10 --price-in 2 --currency €
+```
+
+| Flag | |
+|---|---|
+| `--ghost-tokens` | Adds the walk-away run, and uses the `--stop` run. |
+| `--price-out <n>` | Your price per 1M output tokens, like `2.50` (no currency sign). There are no built-in prices. Without one, a hint says `add --price-out <price per 1M output tokens> (and --currency) to see the cost`. |
+| `--price-in <n>` | Your price per 1M input tokens. Needs `--price-out`. |
+| `--currency <symbol>` | A symbol of 1 to 4 characters. The default is `$`, and it's never converted. |
+
+With `--server-timings`, and caliper-timings' [autoMarks](/docs/timings/auto-marks) on the server, both runs are marked. Caliper then reads the server's record, waiting up to 8 s for the AI call to end. Without them, the server side is N/A. The help text adds: on an app that isn't yours, keep to 3 runs.
+
+## The score: by time
+
+The score comes from the server's record, using [`clientGone`](/docs/timings/client-disconnect) and the AI call's end:
+
+| Score | When |
+|---|---|
+| **good** | The AI call was aborted within 500 ms (`GHOST_STOP_GOOD_MS`) of the client leaving. |
+| **needs work** | In between. |
+| **poor** | It ran to its natural end, or kept going past 5000 ms (`GHOST_STOP_POOR_MS`). |
+| **N/A** | Without caliper-timings. This is never a pass. |
+
+Both thresholds are **provisional**, not yet calibrated on real apps, and the report footnotes them.
+
+## Tokens and money: every number labelled
+
+Each line ends with its label: **measured** (read as it is), **calculated** (arithmetic on measured numbers only) or **estimate** (an assumption is involved).
+
+| Number | Label |
+|---|---|
+| Bytes and characters after the client left, and the provider's usage | measured |
+| Ghost tokens: the provider's output tokens split by the share of text after the client left. Without usage, characters ÷ 4 (provisional). | estimate |
+| Cost per abandoned answer | estimate |
+| What-if table: per 1,000 answers, at 5%, 10% and 20% abandoned | estimate |
+| The whole answer's cost: the provider's usage × your prices | calculated |
+
+For a call stopped early, the last line is the cost of the usage the provider reported before it stopped, and it's never called the whole answer's.
+
+**Things to check** come from the evidence only. They're things to check, never the cause:
+
+- The route not passing the abort on to the model call.
+- The stream read to the end on purpose, for example to save the answer. That's a valid choice, and the ghost tokens are its cost.
+- The platform not passing the disconnect on.
+- A Stop button that only hides the text.
+
+Then come a Fix line, read-more links and the re-test command. The re-test command is single-quoted, and the token is never in it.
+
+## Example output
+
+This is from a local test app with the Node adapter and a mock OpenAI-compatible provider that sends usage (`npm run test:ghost`), run 2026-12-09 with the caliper-ai 0.7.0 pre-release, on Node 22.22 and an Apple M2. Its route ignores the abort, and the run used `--price-out 10 --price-in 2 --currency €`:
+
+```txt
+ghost tokens check
+    poor — Stop: the AI call ran to its natural end, 2269 ms after the client left · ~24 ghost tokens after Stop, ~25 after leaving (estimate) · up to ~€0.00025 per abandoned answer (estimate)
+    Stop: poor — the AI call ran to its natural end, 2269 ms after the client left
+      · browser: cancelled the AI request 16 ms after the Stop click (measured)
+      · server: the client left 765 ms after the request arrived (response closed before it finished (node:http)) (measured)
+      · 1534 bytes from the provider after the client left (measured)
+      · 158 characters of answer text after the client left (measured)
+      · provider's usage: 30 output tokens, 50 input tokens (measured)
+      · ~24 ghost tokens (the provider's 30 output tokens split by the 158 of 200 characters that arrived after the client left) (estimate)
+      · ~€0.00024 per abandoned answer (~24 tokens × €10 per 1M output tokens) (estimate)
+      · the whole answer cost €0.0004 (the provider's usage × your prices) (calculated)
+    Left the page (navigated away): poor — the AI call ran to its natural end, 2408 ms after the client left
+      · browser: not visible — Chrome reports nothing for a request once the page is left
+      · server: the client left 622 ms after the request arrived (response closed before it finished (node:http)) (measured)
+      · 1596 bytes from the provider after the client left (measured)
+      · 164 characters of answer text after the client left (measured)
+      · provider's usage: 30 output tokens, 50 input tokens (measured)
+      · ~25 ghost tokens (the provider's 30 output tokens split by the 164 of 200 characters that arrived after the client left) (estimate)
+      · ~€0.00025 per abandoned answer (~25 tokens × €10 per 1M output tokens) (estimate)
+      · the whole answer cost €0.0004 (the provider's usage × your prices) (calculated)
+    what-if, per 1,000 answers (estimate):
+      5% abandoned: Stop €0.012 · leaving €0.013
+      10% abandoned: Stop €0.024 · leaving €0.025
+      20% abandoned: Stop €0.048 · leaving €0.05
+    things to check:
+      - The route may not pass the abort on to the model call (with the AI SDK: streamText({ …, abortSignal: req.signal })).
+      - Or the stream is read to the end on purpose (e.g. to save the answer to a database): that's a valid choice, and these ghost tokens are its cost.
+    Fix: pass the request's abort signal to the model call, unless finishing the answer is on purpose.
+    read more: https://ai-sdk.dev/docs/advanced/stopping-streams
+```
+
+The same app with a route that passes the abort on, run without prices:
+
+```txt
+    good — Stop: the AI call was aborted 5 ms after the client left · ~0 ghost tokens after Stop, ~0 after leaving (estimate)
+```
+
+## When it's N/A
+
+| Case | What it says |
+|---|---|
+| No `--server-timings` | `N/A — server-side generation can't be seen without caliper-timings (--server-timings)`. The browser's part is still shown. For Stop, whether and when the browser cancelled the AI request (`browser: cancelled the AI request 15 ms after the Stop click (measured)`). For leaving, `not visible`: Chrome reports nothing for a request once the page is left. |
+| The record has no AI call | `no AI call in the server record (needs autoMarks: true, with the model's host as an AI host). If your AI call uses a platform binding instead of fetch, auto-marks can't see it yet.` |
+| The record can't be read | `the server record couldn't be read:` and the reason. |
+| No `--stop` | The Stop part is `skipped: needs --stop <button text>`. The walk-away run still runs. |
+
+A provider format Caliper can't count gives bytes only: `tokens can't be counted for this stream format (bytes only)`.
+
+## Known limits
+
+- **Run once against a real provider** (Gemini, from a local Workers fixture), and not yet on a real app.
+- **Needs the AI call to be a `fetch()`** that caliper-timings' autoMarks can see. An AI call through a platform binding (e.g. Workers AI's `env.AI`) isn't seen yet, and the N/A reason says so.
+- **Ghost tokens are always an estimate.** A provider sends its usage at the end of a call, or as a running count with every event (Gemini, seen on a real run). Tokens a provider generated but never sent can't be seen.
+- **The walk-away run's browser side can't be measured.**

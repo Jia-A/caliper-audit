@@ -15,6 +15,8 @@ caliper audit https://your-app.example.com/blog/your-post-id \
 
 Every check ends in a verdict marked ✓ (pass), ⚠ (warning), ✗ (fail) or ? (inconclusive). Failing and warning verdicts come with a `Fix:` line based on what was measured. The terminal ends with a summary block, one line per check, then the verdict. The HTML report shows the same block as its Checks section, after the verdict and the two sides.
 
+The summary also has a `pre-flight` line on every audit ([Pre-Flight Time](/docs/cli/pre-flight)), and a `ghost tokens` line with `--ghost-tokens` ([Ghost Tokens](/docs/cli/ghost-tokens)). After the checks, the [fingerprint](/docs/cli/fingerprint) says how the answer arrives. It's a description, not a check.
+
 ## Streaming (always on)
 
 | Verdict | Meaning |

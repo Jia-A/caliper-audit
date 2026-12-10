@@ -1,0 +1,63 @@
+export const metadata = { title: "Fingerprint" };
+
+# Fingerprint: how the answer arrives
+
+After the checks, a `fingerprint` block in the terminal and a "Fingerprint" section in the HTML report say whether the AI answer arrived as a **stream**, **all at once**, or **Inconclusive**, with the evidence. It describes the answer and isn't a check: it isn't in the Checks list and has no pass or fail.
+
+## Turn it on
+
+It's always on. To set the answer yourself, use `--shape`:
+
+```sh
+caliper audit https://your-app.example.com --measure "^(re)?generate$" --output textarea --shape stream
+```
+
+`--shape stream|all-at-once` sets it instead. The line then says `— set by user` and still shows what was detected. Any other value is an error: `audit: --shape must be stream or all-at-once, got "fast".`
+
+## How it's decided
+
+From the AI request's data events as Chrome saw them (CDP `Network.dataReceived`), in every measured run:
+
+| Answer | When |
+|---|---|
+| **stream** | A pause of `SHAPE_GAP_MS` (24 ms) or more between data events. |
+| **all at once** | One data event. |
+| **Inconclusive** | Many data events with no such pause. A fast stream or a large reply on a slow link look the same here. Also when the runs disagree (each is listed), or when no run's AI request was seen on the network. |
+
+The content-type is always shown and never decides. An SSE reply sent in one write is `all at once (1 data event, though text/event-stream)`.
+
+<Callout type="warning" title="24 ms is provisional">
+
+It was set from local fixtures only and will be recalibrated on real apps. Measured before the rule (3 runs each):
+- A 30 ms-per-token SSE or text stream gave 30 data events with pauses of 31–34 ms.
+- A JSON reply, or an SSE reply sent in one write, gave 1 data event.
+- A 600 KB JSON reply sent in one write over a throttled 1.6 Mbps link gave 400 data events over 3 s, with pauses of at most 15 ms. That's why "several data events over time" alone isn't counted as a stream.
+
+The report's footnote says so.
+
+</Callout>
+
+## Example output
+
+These are from the local fixtures in `npm run test:shape`, each with 2 runs. They were run 2026-12-09 with the caliper-ai 0.7.0 pre-release, on Node 22.22 and an Apple M2:
+
+```txt
+fingerprint
+    answer arrives  stream (median 20 data events over 1.2 s, longest pause 62 ms, text/event-stream; 2 runs)
+    note: Provisional: "stream" means at least one pause of 24 ms or more between the AI response's data events (Chrome's Network.dataReceived). 24 ms comes from local fixtures only (a 30 ms-per-token stream paused 31–34 ms; a 600 KB reply on a throttled 1.6 Mbps link, at most 15 ms) and will be recalibrated on real apps.
+```
+
+```txt
+    answer arrives  all at once (1 data event, application/json; 2 runs)
+    answer arrives  all at once (1 data event, though text/event-stream; 2 runs)
+    answer arrives  all at once — set by user (detected: stream, median 20 data events over 1.2 s, longest pause 66 ms, text/event-stream; 2 runs)
+```
+
+The last line is the stream fixture run with `--shape all-at-once`.
+
+## Known limits
+
+- **Not yet run on a real app.**
+- **A large or very fast reply can be all at once or Inconclusive from one run to the next.** A burst with no pause gave 16–17 data events in a plain page but 1 through the CLI's page. A 2 MB JSON reply sent in one write gave 1 to 6 data events within ~3 ms on the machine it was tested on. The cause of the difference hasn't been measured.
+- **A stream with one long stall counts as a stream,** for example a slow first token after an opening event. The rule looks at pauses, not at how much arrived when.
+- **Nothing else uses the shape yet.**
