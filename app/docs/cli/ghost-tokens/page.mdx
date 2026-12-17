@@ -22,7 +22,7 @@ CALIPER_TOKEN=… caliper audit https://your-app.example.com --measure "^(re)?ge
 | `--price-in <n>` | Your price per 1M input tokens. Needs `--price-out`. |
 | `--currency <symbol>` | A symbol of 1 to 4 characters. The default is `$`, and it's never converted. |
 
-With `--server-timings`, and caliper-timings' [autoMarks](/docs/timings/auto-marks) on the server, both runs are marked. Caliper then reads the server's record, waiting up to 8 s for the AI call to end. Without them, the server side is N/A. The help text adds: on an app that isn't yours, keep to 3 runs.
+With `--server-timings`, both runs are marked. On the server, caliper-timings has to see the AI call: [autoMarks](/docs/timings/auto-marks) for a `fetch()`, [`aiBindings` or `run.aiCall()`](/docs/timings/ai-calls) for anything else. Caliper then reads the server's record, waiting up to 8 s for the AI call to end. Without them, the server side is N/A. The help text adds: on an app that isn't yours, keep to 3 runs.
 
 ## The score: by time
 
@@ -49,16 +49,51 @@ Each line ends with its label: **measured** (read as it is), **calculated** (ari
 | What-if table: per 1,000 answers, at 5%, 10% and 20% abandoned | estimate |
 | The whole answer's cost: the provider's usage × your prices | calculated |
 
+### How a provider's usage arrives
+
+The split above starts from the provider's own usage. Providers send it in three ways:
+
+| How it's sent | How it's read | A call stopped early has |
+|---|---|---|
+| **At the end of the stream** | as it is | no usage, so characters ÷ 4 |
+| **As a running count** with every event (Gemini) | the last one read is kept | the count up to where it stopped |
+| **As per-chunk deltas** (Workers AI) | added up, then replaced by the final event's totals | the sum up to where it stopped |
+
+Gemini's (2026-12-09) and Workers AI's (2026-12-10) were each checked against the real service with one model. Workers AI's older per-chunk format is unverified ([known limits](/docs/timings/ai-calls#known-limits)).
+
 For a call stopped early, the last line is the cost of the usage the provider reported before it stopped, and it's never called the whole answer's.
+
+## The advice follows what was measured
 
 **Things to check** come from the evidence only. They're things to check, never the cause:
 
-- The route not passing the abort on to the model call.
-- The stream read to the end on purpose, for example to save the answer. That's a valid choice, and the ghost tokens are its cost.
-- The platform not passing the disconnect on.
-- A Stop button that only hides the text.
+- **The server saw the client leave, and the AI call went on:** the route may not pass the abort on to the model call. Or the stream is read to the end on purpose, for example to save the answer. That's a valid choice, and the ghost tokens are its cost.
+- **The browser never cancelled the request:** a Stop button that only hides the text.
+- **No disconnect signal reached the server:** several things can cause that, and the record can't tell them apart. So Caliper lists what to check and names no reason and no fix (from caliper-ai 0.7.1):
 
-Then come a Fix line, read-more links and the re-test command. The re-test command is single-quoted, and the token is never in it.
+  ```txt
+  The page was left, but the server got no signal that the user left.
+  Is the answer collected on the server before it's sent? A runtime can cancel an answer streamed straight through when the user leaves; an answer collected first isn't cancelled that way.
+  Does the runtime fire request.signal for this kind of route?
+  Is the model call given an abort signal?
+  The record can't show which of these, if any, is why.
+  ```
+
+  The Cloudflare Workers compatibility date is listed only when the server's record shows Workers and says `request.signal` wasn't confirmed, because the app didn't pass [`requestSignal: true`](/docs/timings/client-disconnect#turn-it-on).
+
+After these come a Fix line when there is one, read-more links and the re-test command. The re-test command is single-quoted, and the token is never in it.
+
+## When the server collects the answer first
+
+A route can read the model's whole stream before it sends anything. On a local Cloudflare Workers fixture that does this with Workers AI (`wrangler dev` 4.172.1, compatibility date 2026-11-17, `requestSignal: true`, 2026-12-10), the page was left while the route was still reading. **No disconnect signal reached the server:** neither `request.signal` nor a response cancel. The model call ran to its end. That's one marked run, and why it happens isn't known.
+
+On the same fixture, a route that returned the stream straight through scored **good**: on Stop and on leaving, the runtime cancelled the model's stream 0 ms after the client left, with 0 bytes after.
+
+<Callout type="warning" title="The walk-away run can't test a route like this">
+
+It leaves 500 ms after the first word. Here the first word only arrives once the whole answer has been read, so the AI call is already over. The finding above came from a script that left the page mid-read, not from `caliper audit`.
+
+</Callout>
 
 ## Example output
 
@@ -107,7 +142,7 @@ The same app with a route that passes the abort on, run without prices:
 | Case | What it says |
 |---|---|
 | No `--server-timings` | `N/A — server-side generation can't be seen without caliper-timings (--server-timings)`. The browser's part is still shown. For Stop, whether and when the browser cancelled the AI request (`browser: cancelled the AI request 15 ms after the Stop click (measured)`). For leaving, `not visible`: Chrome reports nothing for a request once the page is left. |
-| The record has no AI call | `no AI call in the server record (needs autoMarks: true, with the model's host as an AI host). If your AI call uses a platform binding instead of fetch, auto-marks can't see it yet.` |
+| The record has no AI call | `no AI call in the server record (needs autoMarks: true with the model's host as an AI host, aiBindings for a platform binding such as Workers AI's env.AI, or run.aiCall()).` |
 | The record can't be read | `the server record couldn't be read:` and the reason. |
 | No `--stop` | The Stop part is `skipped: needs --stop <button text>`. The walk-away run still runs. |
 
@@ -115,7 +150,8 @@ A provider format Caliper can't count gives bytes only: `tokens can't be counted
 
 ## Known limits
 
-- **Run once against a real provider** (Gemini, from a local Workers fixture), and not yet on a real app.
-- **Needs the AI call to be a `fetch()`** that caliper-timings' autoMarks can see. An AI call through a platform binding (e.g. Workers AI's `env.AI`) isn't seen yet, and the N/A reason says so.
-- **Ghost tokens are always an estimate.** A provider sends its usage at the end of a call, or as a running count with every event (Gemini, seen on a real run). Tokens a provider generated but never sent can't be seen.
+- **Run against two real providers** (Gemini and Workers AI, each from a local Workers fixture), and not yet on a real app.
+- **Needs caliper-timings to see the AI call:** a `fetch()` (autoMarks), Workers AI's `env.AI` (`aiBindings`), or one your app labels with `run.aiCall()`. See [AI bindings and aiCall](/docs/timings/ai-calls).
+- **A route that collects the answer before sending it** isn't tested by the walk-away run ([above](#when-the-server-collects-the-answer-first)).
+- **Ghost tokens are always an estimate.** A provider's usage covers the whole call, so the part after the client left is a split ([how usage arrives](#how-a-providers-usage-arrives)). Tokens a provider generated but never sent can't be seen.
 - **The walk-away run's browser side can't be measured.**

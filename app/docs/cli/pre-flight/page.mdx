@@ -12,7 +12,7 @@ The time from the click (or send) to the moment the AI call starts. It's shown o
 
 ## Turn it on
 
-The browser's part is always shown. The server's part needs [`--server-timings`](/docs/cli/marked-visit) and caliper-timings with [`autoMarks: true`](/docs/timings/auto-marks) on the server:
+The browser's part is always shown. The server's part needs [`--server-timings`](/docs/cli/marked-visit). On the server, caliper-timings has to see the AI call: [autoMarks](/docs/timings/auto-marks) for a `fetch()`, [`aiBindings` or `run.aiCall()`](/docs/timings/ai-calls) for anything else.
 
 ```sh
 CALIPER_TOKEN=… caliper audit https://your-app.example.com --measure "^(re)?generate$" --output textarea \
@@ -23,7 +23,7 @@ CALIPER_TOKEN=… caliper audit https://your-app.example.com --measure "^(re)?ge
 
 ## What filled the server's part
 
-Every call (autoMarks) and manual mark span that started before the AI call is listed, slowest first. Each one shows its method, host and path, its time and its share of the time to first word, as medians over the marked visits. A plain call's time runs until its response headers.
+Every call caliper-timings timed and every manual mark span that started before the AI call is listed, slowest first. Each one shows its method, host and path, its time and its share of the time to first word, as medians over the marked visits. A plain call's time runs until its response headers.
 
 - **Overlapping calls are merged, never added up.** "time with some outgoing call" is the union of the calls' times. The calls are drawn on a timeline from the median visit.
 - **Idle time:** the time with no outgoing call is shown on its own line, as the server's own work (code, database clients that don't use `fetch`, reading responses).
@@ -83,11 +83,11 @@ The score is N/A, with the reason, when the server's part can't be measured:
 |---|---|
 | No `--server-timings` | `N/A — when the AI call starts can't be seen without caliper-timings (--server-timings)`. The browser's part is still shown: `browser: click → request sent: 1 ms (measured)`, `browser: request sent → first byte: 560 ms (measured)`. |
 | No marked visit succeeded | `N/A —` and the reason. |
-| The record has no AI call | `N/A — no AI call in the server record (needs autoMarks: true, with the model's host as an AI host). If your AI call uses a platform binding instead of fetch, auto-marks can't see it yet.` |
+| The record has no AI call | `N/A — no AI call in the server record (needs autoMarks: true with the model's host as an AI host, aiBindings for a platform binding such as Workers AI's env.AI, or run.aiCall()).` |
 
 ## Known limits
 
 - **A plain call's time ends at its response headers.** Its body isn't tracked, so the time with no outgoing call includes reading those bodies.
 - **Code pointers find literal hosts and paths only,** not URLs built from env vars or SDKs. A pointer means "likely made here", not proof.
-- **Needs the AI call to be a `fetch()`.** A platform binding such as Workers AI's `env.AI` isn't seen yet. See [Auto-marks](/docs/timings/auto-marks#known-limits).
+- **Needs caliper-timings to see the AI call:** a `fetch()` (autoMarks), Workers AI's `env.AI` (`aiBindings`), or one your app labels with `run.aiCall()`. See [AI bindings and aiCall](/docs/timings/ai-calls).
 - **Not run on a real app.** The scale isn't calibrated.
