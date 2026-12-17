@@ -1,0 +1,90 @@
+export const metadata = { title: "Upload, then analyse" };
+
+# Upload, then analyse (`--file`, `--file-input`)
+
+For features where the user picks a file first and then clicks a button, such as "Analyse" on an image or a PDF. `--file` uploads the file before the click, and times the upload apart from the AI answer. It's new in caliper-ai 0.7.1.
+
+```sh
+caliper audit https://your-app.example.com --file ./photo.png --measure "^Analyse$" --output "#out"
+```
+
+| Flag | |
+|---|---|
+| `--file <path>` | A file to upload before the click. Repeat the flag for several. They all go to one input, which needs the `multiple` attribute. |
+| `--file-input <selector>` | The file input to use, when the page has several. It must match exactly one `<input type="file">`. Needs `--file`. |
+
+<Callout type="warning" title="The file leaves your machine">
+
+Unless the page is on a local address, the file is sent to that server on every run, and Caliper prints a note saying so. On an app that isn't yours, keep to 3 runs.
+
+</Callout>
+
+## What each run does
+
+1. Loads the page.
+2. Sets the files on the page's file input. Hidden inputs work too.
+3. Waits until the page settles: every request it sent since the files were set has ended, and the page has been unchanged for `--settle-ms` (default 2000).
+4. Clicks the `--step` buttons, then `--measure`, as usual.
+
+Every run uploads again, and so does every extra run: `--stop`, `--double` and the `--ghost-tokens` walk-away run. The opening line counts the uploads, one per page load.
+
+## Which input it uses
+
+Without `--file-input`, Caliper uses the page's only file input and names it. With none, or with several, it stops and doesn't pick one for you:
+
+```txt
+--file: 2 file inputs on the page, so Caliper won't pick one:
+  <input type="file" id="file">
+  <input type="file" id="other-file">
+Name the one to use with --file-input <selector>.
+```
+
+## The upload time
+
+`upload took` runs from setting the files to the page's last change or request end (measured). The quiet wait after it isn't counted. **It's never part of the AI timing,** which starts at the click.
+
+It's printed under each run, then as cold · median · worst after the summary. The HTML report has it in an "Upload" row with the file names.
+
+## When the page may reject the file
+
+If a file doesn't match the input's `accept`, Caliper says so as soon as the file is set, using the rule the browser's own file picker uses:
+
+```txt
+--file: notes.txt (text/plain) doesn't match the file input's accept="image/*,application/pdf"; the page may reject it.
+```
+
+If the `--measure` button then stays disabled for `--timeout`, the audit stops and says why:
+
+```txt
+--measure "^Analyse$" stayed disabled for 15000 ms after --file was set: the page may have rejected the file (notes.txt (text/plain) doesn't match accept="image/*,application/pdf").
+```
+
+## Example output
+
+This is from a local test page that takes 300 ms to read the file and then streams a mock answer (the fixture of `npm run test:upload`), run 2026-12-17 with the caliper-ai 0.7.1 pre-release, on Node 22.22 and an Apple M2. Each run is cut to its first two lines (`…`):
+
+```txt
+This audit triggers the AI feature up to 3 times (3 timed), and uploads --file 3 times (once per page load).
+…
+--file: using the page's only file input, <input type="file" id="file">; each run sets the file again, then waits until the page settles
+run 1 (cold)    376 ms
+    upload took 322 ms (set --file until the page settled; before the click, not part of the time above)
+    …
+run 2           215 ms
+    upload took 308 ms (set --file until the page settled; before the click, not part of the time above)
+    …
+run 3           215 ms
+    upload took 308 ms (set --file until the page settled; before the click, not part of the time above)
+    …
+cold 376 ms · median 215 ms · worst 376 ms
+upload (before the click, not in the times above): cold 322 ms · median 308 ms · worst 322 ms
+```
+
+## Known limits
+
+- **Silent work longer than `--settle-ms` isn't waited for.** If the page changes nothing for that long while it's still working, the upload time ends early. The click still waits for a disabled `--measure` button, and that wait is in neither number. Raise `--settle-ms`.
+- **The files are set before the steps,** so a file input that only appears after a `--step` isn't found.
+- **Not supported:** a file input in a frame, and uploads by drag-and-drop or the File System Access picker with no file input.
+- **Not tested yet with `--prompt`, `--canary` or `--server-timings`.** Tested in click runs with `--stop`, `--double` and `--ghost-tokens`.
+- **Anything the app saves carries over to later runs,** such as a gallery of past uploads. See [shared browser profile](/docs/cli/known-limits).
+- **Tested** with `npm run test:upload`, on a local page: an image, a PDF, two files on a `multiple` input, and a 20 MB file.
