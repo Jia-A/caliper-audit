@@ -86,5 +86,5 @@ upload (before the click, not in the times above): cold 322 ms · median 308 ms 
 - **The files are set before the steps,** so a file input that only appears after a `--step` isn't found.
 - **Not supported:** a file input in a frame, and uploads by drag-and-drop or the File System Access picker with no file input.
 - **Not tested yet with `--prompt`, `--canary` or `--server-timings`.** Tested in click runs with `--stop`, `--double` and `--ghost-tokens`.
-- **Anything the app saves carries over to later runs,** such as a gallery of past uploads. See [shared browser profile](/docs/cli/known-limits).
+- **Anything the app saves carries over to later runs,** such as a gallery of past uploads. All runs share one browser profile ([Known limits](/docs/cli/known-limits)).
 - **Tested** with `npm run test:upload`, on a local page: an image, a PDF, two files on a `multiple` input, and a 20 MB file.

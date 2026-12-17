@@ -2,6 +2,18 @@ export const metadata = { title: "Upgrading" };
 
 # Upgrading
 
+## Upgrading to 0.7.1
+
+These change what the output contains. Check them if a script reads Caliper's terminal output or the HTML report.
+
+- **A line about the shared browser profile,** once in the terminal and once in the report. Nothing changed in how runs work. See [Known limits](/docs/cli/known-limits).
+- **The opening "triggers the AI feature up to N times" line counts every run.** It now includes the Ghost Tokens walk-away run, and with `--file` it says how many uploads happen.
+- **A run can read "stopped by the watchdog"** in its run line, the summary and the report, when a step after it didn't finish within 15 s. Before, the audit could hang.
+- **Ghost Tokens names no fix when no disconnect signal reached the server.** It lists what to check instead. See [the advice](/docs/cli/ghost-tokens#the-advice-follows-what-was-measured).
+- **The "no AI call in the server record" reason** now names `autoMarks`, `aiBindings` and `run.aiCall()`.
+- **New flags:** `--file`, `--file-input` and `--version` (`-v`). See the [Flags reference](/docs/cli/flags).
+- **To have Workers AI's `env.AI`, or a call you label, read as the AI call,** upgrade caliper-timings to 0.7.1 as well. See [AI bindings and aiCall](/docs/timings/ai-calls).
+
 ## Upgrading to 0.7.0
 
 These change what the output contains. Check them if a script reads Caliper's terminal output or the HTML report.
