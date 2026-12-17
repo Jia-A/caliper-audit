@@ -2,7 +2,7 @@ export const metadata = { title: "Auto-marks" };
 
 # Auto-marks (`autoMarks: true`)
 
-With `autoMarks: true`, caliper-timings times every outgoing `fetch()` a marked request makes, with no `run.mark()` calls of your own. Caliper's [Pre-Flight Time](/docs/cli/pre-flight) and [Ghost Tokens](/docs/cli/ghost-tokens) read these calls.
+With `autoMarks: true`, caliper-timings times every outgoing `fetch()` a marked request makes, with no `run.mark()` calls of your own. Caliper's [Pre-Flight Time](/docs/cli/pre-flight) and [Ghost Tokens](/docs/cli/ghost-tokens) read these calls. If your AI call isn't a `fetch()`, see [AI bindings and aiCall](/docs/timings/ai-calls).
 
 It's off by default. With no `CALIPER_TOKEN` nothing changes, and `globalThis.fetch` is patched (once) only when the first request passes the token check.
 
@@ -108,12 +108,12 @@ Here `localhost` was passed in `aiHosts`, so `call4` is the AI call and the only
 ## Known limits
 
 - **Only `fetch()`.** Not `pg`, Prisma, `node:http` or raw sockets.
-- **Platform bindings aren't `fetch()` calls,** so they aren't recorded yet. For example, Workers AI's `env.AI.run()` (checked: it never passes through `globalThis.fetch`), service bindings, D1 and KV. Pre-Flight Time and Ghost Tokens then say no AI call was found.
-- **`run.mark()` can't flag the AI call.** It records plain marks only, so a manually marked model call doesn't count as the AI call.
+- **Platform bindings aren't `fetch()` calls,** so autoMarks don't see them. Workers AI's `env.AI.run()` never passes through `globalThis.fetch` (checked): time it with [`aiBindings`](/docs/timings/ai-calls#workers-ai-aibindings). Service bindings, D1 and KV aren't recorded.
+- **`run.mark()` records plain marks only.** To label a call as the AI call, use [`run.aiCall()`](/docs/timings/ai-calls#any-other-ai-call-runaicallname-fn).
 - **Without AsyncLocalStorage nothing is recorded,** and `problems` says `autoMarks off: AsyncLocalStorage isn't available here (pass asyncLocalStorage, or on Workers enable nodejs_als)`.
 - **A call started outside `track()` isn't recorded,** for example from a stream callback that runs outside it. A call started inside `track()` belongs to that run, including from timers it set.
 - **Only AI calls' bodies are tracked.** `bytes` are after decompression, not bytes on the wire.
-- **Token numbers come from the providers' documented event shapes.** Only Gemini's was checked against the real provider (`gemini-3.5-flash-lite`, 2026-12-09). A format Caliper doesn't know is `unknown`: bytes only. An event over 1 MB stops the count for that call, with a `problems` line.
+- **Token numbers come from the providers' documented event shapes.** Only Gemini's (`gemini-3.5-flash-lite`, 2026-12-09) and Workers AI's (`@cf/ibm-granite/granite-4.0-h-micro`, 2026-12-10) were checked against the real service. A format Caliper doesn't know is `unknown`: bytes only. An event over 1 MB stops the count for that call, with a `problems` line.
 - **Redaction misses a lower-case-only token under 32 characters,** such as a 25-character lower-case API key. It can't be told apart from an id like a cuid.
 - **More saves per marked request:** every ≤ 250 ms while calls change, and once more when the response ends.
 - **Tested** with `npm test` (local servers only), and once on Next.js 16.5.0 (`next start`, Node runtime) with the AI SDK 5.0.295's `streamText` and `@ai-sdk/openai` 2.0.145 against a mock OpenAI-compatible server. Next's own fetch patch was in place, and Caliper's wrapped it. Next.js patching `fetch` after Caliper hasn't been tested.

@@ -16,6 +16,7 @@ It's off unless you set your own `CALIPER_TOKEN`, and requests Caliper didn't ma
 | The response status | Request or response bodies |
 | Each prompt message's role and size in UTF-8 bytes | A role that could be text: anything but a lowercase name is stored as `?` |
 | Each named part's name, size, whether its text was found in its message, and its source (`app`, `user`, `outside`) | A part name that could be text (stored as `?`), or a source other than `app`, `user`, `outside` (dropped, with a problem naming the part by number) |
+| With `aiBindings` (Workers AI's `env.AI`) or `run.aiCall()`: the binding's name and model id, or your label, and the call's times, bytes and token counts | The inputs, the answer's text, or a model id that isn't a plain name |
 | Problems it hit (a bad mark name, an unreadable message), by number only | Anything for a request Caliper didn't mark |
 
 <Callout type="warning">

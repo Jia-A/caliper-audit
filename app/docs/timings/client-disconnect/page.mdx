@@ -44,12 +44,14 @@ Each line below is from a real run. None of these runs was on a deployed app.
 |---|---|
 | Next.js 16.5.0 (`next start`), AI SDK `streamText`, local mock provider | `request.signal` fired 1–17 ms after `firstChunk` (4 runs). Next.js 16 aborts it with an error named `ResponseAborted`. |
 | Cloudflare Workers (`wrangler dev` 4.172.1, local, `nodejs_als`, compatibility date 2026-11-17), Gemini streamed by `fetch` | In 8 of 8 Stop or leave runs, the runtime cancelled the piped Gemini body 0–5 ms before `request.signal` fired. That happened both on a route that passed `request.signal` to the call and on one that didn't. |
+| Cloudflare Workers (the same local setup), Workers AI through `aiBindings`, stream returned straight | On Stop and on leaving, the runtime cancelled the binding's stream 0 ms after the client left, with 0 bytes after (one audit, 2026-12-10). |
+| The same, but the route read the binding's stream to its end before answering | The page was left while the route was still reading. No disconnect signal reached the server: neither `request.signal` nor a response cancel, so no `clientGone` (1 marked run, 2026-12-10, with `requestSignal: true`). Why isn't known. |
 | Deno | Its legacy abort fires after every normal finish. That's why an abort after a returned body isn't counted. |
 | No `request.signal` | No `clientGone`. `problems` says `can't detect client disconnect on this runtime`. |
 
 ## With autoMarks: what the AI call did after
 
-With [autoMarks](/docs/timings/auto-marks), each AI call whose body was still open at `clientGone` gets these fields:
+With [autoMarks](/docs/timings/auto-marks), or with [aiBindings or `run.aiCall()`](/docs/timings/ai-calls), each AI call whose body was still open at `clientGone` gets these fields:
 
 - `bytesAtGone`: the bytes the app had read by then.
 - `bytesAfterGone`: the bytes read after the client left. Set when the body finishes, is cancelled or fails.
@@ -77,5 +79,5 @@ In Caliper's Ghost Tokens block, from a local test app with the Node adapter (`n
 ## Known limits
 
 - **`clientGone` is when the server noticed,** not when the client left.
-- **Cloudflare Workers ran locally only:** `wrangler dev` 4.172.1, `nodejs_als`, compatibility date 2026-11-17. It wasn't deployed, and it wasn't run with `nodejs_compat`. In that run, the runtime cancelled the piped body on both routes, so it couldn't tell a route that passes the signal from one that doesn't. A route that reads the model's body itself, instead of piping it through, wasn't tested.
+- **Cloudflare Workers ran locally only:** `wrangler dev` 4.172.1, `nodejs_als`, compatibility date 2026-11-17. It wasn't deployed, and it wasn't run with `nodejs_compat`. In that run, the runtime cancelled the piped body on both routes, so it couldn't tell a route that passes the signal from one that doesn't. A route that reads the model's stream to its end itself, instead of piping it through, got no signal at all in the one marked run that tested it (above).
 - **Tested** with `npm test` (`test/disconnect.test.ts`), plus the single runs above.
