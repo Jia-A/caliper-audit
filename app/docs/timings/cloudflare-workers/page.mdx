@@ -28,4 +28,4 @@ export default {
 - **One object per run id** (`idFromName(runId)`). It keeps the record as a JSON string under the key `"record"`, and an alarm deletes it 10 minutes after the last write. It answers `PUT` (204), `GET` (the record, or 404) and nothing else (405).
 - **A write or read the object refuses** rejects in the store. `CaliperRun.save()` logs it and the record is dropped; the endpoint answers 500. Neither reaches the app's request.
 - **No Cloudflare types needed.** The package declares the few methods it uses. Cloudflare's `DurableObjectNamespace`, `DurableObjectState` and `ExecutionContext` were checked to fit them, with TypeScript 5.9 and Wrangler's generated types.
-- Moved from Quill's backend, with the same class name and storage format, so an app that had Quill's version keeps its binding and migrations.
+- Moved from a real app's backend, with the same class name and storage format, so an app that had that earlier version keeps its binding and migrations.
