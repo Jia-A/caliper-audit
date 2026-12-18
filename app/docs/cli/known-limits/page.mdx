@@ -9,7 +9,7 @@ export const metadata = { title: "Known limits" };
   - **After they were complete:** the numbers are kept.
   - **The browser stops answering, or a check run hangs:** the audit ends with an error that names the step, and no report is written.
   - A busy loop in Caliper's own code would block the watchdog too.
-- **If the computer sleeps during an audit,** that run can show as a timeout or a watchdog stop.
+- **If the computer sleeps during an audit,** that run can show as a timeout or a watchdog stop; if it sleeps while a run waits for the reply, the run can also finish with numbers that leave the sleep out (they come from the browser's clock, which pauses during sleep). Keep the machine awake (macOS: `caffeinate -i`).
 - **A part's source is your app's label, not checked.** Caliper shows `labelled by app` because that's all it knows; it doesn't verify who wrote the text.
 - **Headers aren't the first chunk.** A streaming server that sends headers immediately shows a tiny "browser: response headers received" even when the first real chunk comes much later. That wait then shows up in "headers → first paint".
 - **The clock check needs `Timing-Allow-Origin` on cross-origin APIs.** Without that header the browser hides the detailed timings from Resource Timing, so the check prints `n/a`. The CORS preflight line still works. To enable the check, have your API send `Timing-Allow-Origin: <your page's origin>`.
