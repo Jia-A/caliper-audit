@@ -1,0 +1,113 @@
+export const metadata = { title: "AI bindings and aiCall" };
+
+# AI bindings and aiCall (`aiBindings`, `run.aiCall()`)
+
+[Auto-marks](/docs/timings/auto-marks) see `fetch()` calls only. Two more ways to time the AI call, from caliper-timings 0.7.1:
+
+| Your AI call | Use |
+|---|---|
+| A `fetch()` to an AI host | [`autoMarks: true`](/docs/timings/auto-marks) |
+| Workers AI's `env.AI.run()` | `aiBindings: ["AI"]` |
+| Anything else: an SDK, a socket, a binding Caliper doesn't wrap | `run.aiCall(name, fn)` |
+
+Caliper's [Pre-Flight Time](/docs/cli/pre-flight) and [Ghost Tokens](/docs/cli/ghost-tokens) read all three as the AI call. For the last two, they need caliper-ai 0.7.1 as well.
+
+## Workers AI: `aiBindings`
+
+Pass `env` and the names of the AI bindings in it, then wrap the route's work in `run.track()`:
+
+```js
+import { AsyncLocalStorage } from "node:async_hooks";
+import { finish, start } from "caliper-timings/workers";
+
+const run = await start(request, {
+  token: env.CALIPER_TOKEN,
+  store,
+  defer: (p) => ctx.waitUntil(p),
+  env,
+  aiBindings: ["AI"],
+  asyncLocalStorage: AsyncLocalStorage,
+});
+
+const work = async () => {
+  const stream = await env.AI.run(MODEL, { messages, stream: true });
+  return new Response(run ? run.watchFirstChunk(stream) : stream, { headers: { "content-type": "text/event-stream" } });
+};
+const response = await (run ? run.track(work) : work());
+return run ? finish(run, response) : response;
+```
+
+```jsonc
+// wrangler.jsonc: AsyncLocalStorage for caliper-timings' aiBindings
+"compatibility_flags": ["nodejs_als"]
+```
+
+- **It works without `autoMarks`.** `fetch` isn't patched then. Use both to time the `fetch()` calls too.
+- **It needs AsyncLocalStorage,** like autoMarks: enable `nodejs_als` or `nodejs_compat` and pass it as above.
+- **Only marked requests are recorded.** A call counts only inside `run.track()` of a marked run that named that binding. Every other call goes straight to the binding and gets its very result.
+- **Each binding's `run()` is patched once,** on the binding object itself. A binding that can't be patched is left as it was, and `problems` says so.
+- **`uninstallAiBindings()`** puts every patched `run()` back.
+
+## Any other AI call: `run.aiCall(name, fn)`
+
+Label the call yourself. It works in every adapter, with no autoMarks and no AsyncLocalStorage:
+
+```js
+const call = () => model.stream(/* … */);
+const stream = await (run ? run.aiCall("draftReply", call) : call());
+```
+
+- **`name`** follows the rule for mark names: a letter, then up to 63 letters, digits or `_`. Any other name is recorded as `"?"`, and `problems` says so.
+- **`fn`** is called at once. Its errors pass through unchanged.
+
+What you get back, and what's timed, depends on what `fn` returns:
+
+| `fn` returns | You get | Timed |
+|---|---|---|
+| A `Response` | the same object | its first chunk and its end |
+| A `ReadableStream` | [an equivalent stream](#a-stream-comes-back-as-an-equivalent-stream) | its first chunk and its end |
+| An async iterable | the same object | its first chunk and its end |
+| Anything else (a whole answer) | the same value | when it resolved |
+
+The answer is read only as your app reads it.
+
+## What's recorded
+
+Each call goes in the record's `calls` field, next to the `fetch()` calls ([SPEC: Calls](https://github.com/Jia-A/caliper/blob/main/packages/timings/SPEC.md#calls)):
+
+```jsonc
+{ "n": 1, "kind": "binding", "binding": "AI", "model": "@cf/ibm-granite/granite-4.0-h-micro", "ai": true,
+  "start": 5, "resolved": 961, "firstBytes": 1347, "end": 1578, "bodyTracked": true, "bytes": 5441,
+  "format": "workers-ai", "usage": { "inputTokens": 36, "outputTokens": 10 }, "textChars": 34 }
+```
+
+| Field | |
+|---|---|
+| `kind` | `"binding"` for `aiBindings`, `"manual"` for `run.aiCall()`. |
+| `binding`, `model` | Bindings only: the name in `env`, and the model id you passed. A model id that isn't a plain name is `"?"`, and a piece that looks like a secret is `:redacted`. |
+| `name` | `run.aiCall()` only: your label. |
+| `start`, `resolved` | The call was made, and its promise resolved. |
+| `firstBytes` | The first chunk your app read. For a whole answer, the same as `resolved`. |
+| `end`, `cancelled`, `error`, `errorAt` | How it stopped, as for a `fetch()`. For a whole answer, `end` is the same as `resolved`. |
+| `bytes`, `format`, `usage`, `textChars` | As for an AI `fetch()` ([What gets timed](/docs/timings/auto-marks#what-gets-timed)). A whole answer has no `bytes`. |
+
+The inputs and the answer's text are never recorded. In Caliper's output the calls read `env.AI.run(<model>)` and `aiCall("<name>")`.
+
+## A stream comes back as an equivalent stream
+
+When a binding or `fn` returns a `ReadableStream`, your app gets **an equivalent stream, not the same object**. A runtime reads a stream given to `new Response()` internally, so the original object couldn't be observed (measured on `wrangler dev`).
+
+The chunks, their boundaries and any errors are the same, and a byte stream stays a byte stream. Nothing is read before your app reads. A cancel reaches the original at once, with its reason. Code that compares the stream by identity will see a different object.
+
+## Workers AI token numbers
+
+Workers AI sends its usage in a different way from the other providers. Measured on `@cf/ibm-granite/granite-4.0-h-micro` (2026-12-10): each streamed chunk's `usage` is that chunk's own share, so caliper-timings adds them up. The last event holds the totals, and they replace the sum. A call stopped early shows the tokens up to where it stopped. See [how usage arrives](/docs/cli/ghost-tokens#how-a-providers-usage-arrives).
+
+## Known limits
+
+- **`aiBindings` times only AI bindings' `run()`.** Service bindings, D1 and KV aren't recorded.
+- **An equivalent stream, not the same object,** for a streamed binding or `run.aiCall()` result (above).
+- **An async iterable's chunks aren't read for token numbers,** and its `bytes` count only byte and string chunks.
+- **Workers AI's older per-chunk format is unverified.** Models that stream `{ "response": … }` in each chunk weren't seen: the one tried was deprecated. Their text counts, but how their usage adds up is unchecked.
+- **Run against the real Workers AI binding from a local fixture only:** `wrangler dev` 4.172.1, `nodejs_als`, compatibility date 2026-11-17, one model (`@cf/ibm-granite/granite-4.0-h-micro`), 2026-12-10. It wasn't deployed, and it wasn't run with `nodejs_compat`.
+- **Tested** with `npm test` (`test/bindings.test.ts`, `test/aicall.test.ts`, `test/workersai.test.ts`).

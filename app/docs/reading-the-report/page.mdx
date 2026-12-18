@@ -4,10 +4,10 @@ export const metadata = { title: "Reading the report" };
 
 <figure className="shot">
   <a href="/report">
-    <img className="only-dark" src="/docs/report-dark.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: Quill's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
-    <img className="only-light" src="/docs/report-light.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: Quill's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
+    <img className="only-dark" src="/docs/report-dark.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: an app's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
+    <img className="only-light" src="/docs/report-light.webp" width="1280" height="745" loading="lazy" decoding="async" alt="The top of a real Caliper report: an app's generate button. Verdict: people waited 1514 ms for the first word in the one warm run." />
   </a>
-  <figcaption>Quill's "generate a social post" button, Nov 14, 2026, caliper-ai 0.6.0. <a href="/report">The full report</a></figcaption>
+  <figcaption>A real app's "generate a social post" button, Nov 14, 2026, caliper-ai 0.6.0. <a href="/report">The full report</a></figcaption>
 </figure>
 
 Every audit that finishes writes `caliper-report.html` in the current directory. The last terminal line says where, and whether it `wrote` a new file or `overwrote` one. `--report <path>` writes it elsewhere, and `--no-report` turns it off (passing both is an error). When the audit ends early, the last line says why there's no report: `no report written: every run failed to load`, or `no report written: the audit stopped on the error below`. That covers every stop once the flags are read: a flag check, a missing `--auth` file, a bad `--stop` pattern, Chromium not installed, or an error during the runs. A command line Caliper can't parse at all (an unknown flag, no URL) prints the usage instead. With `--no-report` there's no report line. The report is one self-contained file and works offline. From top to bottom:

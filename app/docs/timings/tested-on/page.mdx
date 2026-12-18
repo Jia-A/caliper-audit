@@ -10,6 +10,7 @@ export const metadata = { title: "Tested on" };
 | Express | Google's example Gemini chat app's server, through the Node adapter (caliper-timings 0.6.0, Nov 19, 2026). |
 | Next.js App Router | Vercel production: [caliper-audit](/)'s `/api/chat` (then at caliper-demo.vercel.app), caliper-timings 0.6.0, Nov 14, 2026, where a marked visit's record came back. And locally with `next dev`: an AI SDK app (Next.js 16) and [examples/next-app-router](https://github.com/Jia-A/caliper/tree/main/examples/next-app-router) (Next.js 16.2.6). |
 | Cloudflare Workers | Quill's backend (Hono, Workers AI), with the Workers adapter and its Durable Object store. |
+| Workers AI binding (`env.AI`), with `aiBindings` | The tool repo's `fixtures/workers-ai`, with the caliper-timings 0.7.1 pre-release on `wrangler dev` 4.172.1 against the real binding (`@cf/ibm-granite/granite-4.0-h-micro`), Dec 10, 2026: a stream returned straight, a stream read to its end on the server first, and a whole answer. Not deployed. |
 | Vercel AI SDK, with `modelFirstChunk` | The AI SDK app with 0.6.1 (Nov 19, 2026): the model's first chunk at 3065 ms, where the first bytes sent were the SDK's envelope at 3 ms. |
 | Gemini SDK `parts` | Measured since 0.6.1, tested with fixtures only. The live Gemini app hasn't run on 0.6.1 yet: its marked visit ran on 0.6.0, with messages mapped to `content` by hand. |
 

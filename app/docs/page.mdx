@@ -18,7 +18,7 @@ Maybe. Caliper opens your AI feature in a real Chromium, clicks it like a user, 
 | Server, one marked request | Postgres | 506 ms | 100 ms | **5.1×** |
 | Server, one marked request | model call → first bytes sent | 540 ms | 450 ms | 1.2× |
 
-<sub>Quill's "generate a social post" button, Nov 14, 2026, caliper-ai 0.6.0. The server rows come from one marked request, a separate request from the browser's warm run, on the server's clock, so they aren't parts of the 1514 ms.</sub>
+<sub>A real app's "generate a social post" button, Nov 14, 2026, caliper-ai 0.6.0. The server rows come from one marked request, a separate request from the browser's warm run, on the server's clock, so they aren't parts of the 1514 ms.</sub>
 
 Of the four steps over their limit, the model call was the least over. Inside the server, the step furthest over was the database, not the model.
 

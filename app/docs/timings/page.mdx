@@ -44,7 +44,7 @@ What Caliper then shows, from a real report:
     <img className="only-dark" src="/docs/timings-dark.webp" width="1280" height="1146" loading="lazy" decoding="async" alt="Inside the server, from a real Caliper report: postgres 506 ms over its 100 ms limit, model call to first bytes sent 540 ms over its 450 ms limit, and the Request Map with each prompt part's size and source." />
     <img className="only-light" src="/docs/timings-light.webp" width="1280" height="1146" loading="lazy" decoding="async" alt="Inside the server, from a real Caliper report: postgres 506 ms over its 100 ms limit, model call to first bytes sent 540 ms over its 450 ms limit, and the Request Map with each prompt part's size and source." />
   </a>
-  <figcaption>This one is from Quill's backend (Hono on Cloudflare Workers), which marks its own steps, <code>postgresStart</code> and <code>postgresEnd</code> among them, recorded with caliper-timings 0.6.0, before <code>modelFirstChunk</code> existed. <a href="/report">The full report this is from</a></figcaption>
+  <figcaption>This one is from a real app's backend (Hono on Cloudflare Workers), which marks its own steps, <code>postgresStart</code> and <code>postgresEnd</code> among them, recorded with caliper-timings 0.6.0, before <code>modelFirstChunk</code> existed. <a href="/report">The full report this is from</a></figcaption>
 </figure>
 
 ## What the browser sees, and what this adds
